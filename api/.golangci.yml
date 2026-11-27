@@ -68,9 +68,10 @@ linters:
             - $all
             - "!**/features/*/gateway/**"
             - "!**/features/subscription/controller/fiber_on_payment_received.go"
+            - "!**/fixtures/subscription.go"
           deny:
             - pkg: github.com/stripe/stripe-go
-              desc: Stripe is only called from a feature gateway (and parsed in its webhook controller)
+              desc: Stripe is only called from a feature gateway (and parsed in its webhook controller; signed like Stripe in the subscription fixture)
         no-http-below-controller:
           files:
             - "**/features/*/usecases/**"

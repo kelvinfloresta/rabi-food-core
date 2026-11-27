@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Rabi-IT/rabi-food-core/domain/payment_status"
 	"github.com/Rabi-IT/rabi-food-core/features/subscription"
 	g "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	"github.com/Rabi-IT/rabi-food-core/features/subscription/usecases"
@@ -324,6 +325,20 @@ func (t *TestSuite) Test_SubscriptionIntegration_UpsertConfig() {
 		t.Equal(before, fixtures.Subscription.GetConfig(t.T(), tenant.ID))
 	})
 
+	t.Run("should take the tenant from the token, with no X-Tenant-ID header", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+
+		fixtures.DefaultHTTP(t.T()).
+			Request(http.MethodPut, fixtures.Subscription.URI+"config").
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			WithJSON(g.UpsertConfigInput{MaxAttemptsPerOrder: 2, CutoffOffsetMinutes: 1, OrderLeadMinutes: 1}).
+			Expect().
+			Status(http.StatusOK)
+
+		t.EqualValues(2, fixtures.Subscription.GetConfig(t.T(), tenant.ID).MaxAttemptsPerOrder)
+	})
+
 	t.Run("should apply the config to the tenant of the token, ignoring the header", func() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
@@ -341,6 +356,41 @@ func (t *TestSuite) Test_SubscriptionIntegration_UpsertConfig() {
 
 		t.Equal(before, fixtures.Subscription.GetConfig(t.T(), victim.ID))
 		t.EqualValues(1, fixtures.Subscription.GetConfig(t.T(), tenant.ID).MaxAttemptsPerOrder)
+	})
+}
+
+// The payment provider confirms a subscription's payment by webhook. It sends no tenant: the subscription
+// identifies it.
+func (t *TestSuite) Test_SubscriptionIntegration_PaymentReceived() {
+	t.Run("should mark the subscription paid when the provider's webhook arrives", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		fixtures.Subscription.UpsertConfig(t.T(), nil, tenantAuth)
+		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
+		subscriptionID := fixtures.Subscription.Create(t.T(), nil, userAuth)
+		before, _ := fixtures.Subscription.GetByID(t.T(), subscriptionID, userAuth)
+		t.Equal(payment_status.StatusPending, before.PaymentStatus)
+
+		status := fixtures.Subscription.PaymentReceived(t.T(), subscriptionID, before.PaymentAmount)
+
+		t.Equal(http.StatusOK, status)
+		after, _ := fixtures.Subscription.GetByID(t.T(), subscriptionID, userAuth)
+		t.Equal(payment_status.StatusPaid, after.PaymentStatus)
+	})
+
+	t.Run("should reject a webhook not signed with the webhook secret", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		fixtures.Subscription.UpsertConfig(t.T(), nil, tenantAuth)
+		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
+		subscriptionID := fixtures.Subscription.Create(t.T(), nil, userAuth)
+		before, _ := fixtures.Subscription.GetByID(t.T(), subscriptionID, userAuth)
+
+		status := fixtures.Subscription.PaymentReceivedSignedWith(t.T(), subscriptionID, before.PaymentAmount, "whsec_forged")
+
+		t.Equal(errs.ErrInvalidWebhookSignature.Status, status)
+		after, _ := fixtures.Subscription.GetByID(t.T(), subscriptionID, userAuth)
+		t.Equal(payment_status.StatusPending, after.PaymentStatus)
 	})
 }
 

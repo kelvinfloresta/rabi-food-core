@@ -18,6 +18,9 @@ import (
 const stripeProvider = "stripe"
 
 func (c *SubscriptionController) OnPaymentReceived(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "subscription-payment-received"
+
 	event, err := webhook.ConstructEvent(ctx.Body(), ctx.Get("Stripe-Signature"), config.StripeWebhookSecret)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errs.ErrInvalidWebhookSignature, err)
@@ -32,9 +35,6 @@ func (c *SubscriptionController) OnPaymentReceived(ctx *fiber.Ctx) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", errs.ErrMalformedWebhookPayload, err)
 	}
-
-	uctx := ctx.UserContext()
-	logger.GetWideEvent(uctx).Event = "subscription-payment-received"
 
 	err = c.usecase.OnPaymentReceived(uctx, usecases.OnPaymentReceivedInput{
 		SubscriptionID:  event.GetObjectValue("metadata", "subscription_id"),

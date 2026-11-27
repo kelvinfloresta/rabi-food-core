@@ -1,13 +1,18 @@
 package fixtures
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
+	"github.com/Rabi-IT/rabi-food-core/config"
 	g "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	c "github.com/Rabi-IT/rabi-food-core/features/subscription/usecases"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"github.com/stripe/stripe-go/v82"
+	"github.com/stripe/stripe-go/v82/webhook"
 )
 
 type subscriptionFixture struct {
@@ -145,4 +150,51 @@ func (subscriptionFixture) GetByID(t *testing.T, id string, auth RequestContext)
 	require.NoError(t, err)
 
 	return found, response.StatusCode
+}
+
+// PaymentReceived sends the webhook Stripe sends when a subscription's payment succeeds, signed with the
+// webhook secret and without any tenant header, as Stripe calls it. It returns the response status.
+func (f subscriptionFixture) PaymentReceived(t *testing.T, subscriptionID string, amountCents uint) int {
+	t.Helper()
+
+	return f.PaymentReceivedSignedWith(t, subscriptionID, amountCents, config.StripeWebhookSecret)
+}
+
+// PaymentReceivedSignedWith sends the webhook signed with the given secret, to test forged events.
+func (subscriptionFixture) PaymentReceivedSignedWith(
+	t *testing.T, subscriptionID string, amountCents uint, secret string,
+) int {
+	t.Helper()
+
+	payload, err := json.Marshal(map[string]any{
+		"id":          "evt_" + uuid.NewString(),
+		"object":      "event",
+		"api_version": stripe.APIVersion,
+		"type":        stripe.EventTypePaymentIntentSucceeded,
+		"data": map[string]any{
+			"object": map[string]any{
+				"id":       "pi_" + uuid.NewString(),
+				"object":   "payment_intent",
+				"amount":   amountCents,
+				"metadata": map[string]string{"subscription_id": subscriptionID},
+			},
+		},
+	})
+	require.NoError(t, err)
+
+	signed := webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{
+		Payload: payload,
+		Secret:  secret,
+	})
+
+	response := DefaultHTTP(t).
+		Request(http.MethodPost, Subscription.URI+"webhook/payment-received").
+		WithHeader("Stripe-Signature", signed.Header).
+		WithHeader("Content-Type", "application/json").
+		WithBytes(payload).
+		Expect().
+		Raw()
+	require.NoError(t, response.Body.Close())
+
+	return response.StatusCode
 }

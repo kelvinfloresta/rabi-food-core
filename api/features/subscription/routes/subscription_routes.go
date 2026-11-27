@@ -9,18 +9,19 @@ import (
 
 // Subscription registers subscription routes that do not require a JWT.
 func Subscription(app *fiber.App, c *controller.SubscriptionController) {
-	route := app.Group("/subscription", middlewares.RequireSelectedTenant)
-	route.Get("/config", c.GetConfig)
-
-	app.Post("/subscription/webhook/payment-received", c.OnPaymentReceived)
+	// Middlewares go on each route: the prefix mixes routes with different rules.
+	route := app.Group("/subscription")
+	route.Get("/config", middlewares.RequireSelectedTenant, c.GetConfig)
+	// Called by the payment provider, which sends no tenant: the subscription identifies it.
+	route.Post("/webhook/payment-received", c.OnPaymentReceived)
 }
 
 // SubscriptionProtected registers subscription routes that require a valid JWT.
 func SubscriptionProtected(app *fiber.App, c *controller.SubscriptionController) {
-	route := app.Group("/subscription", middlewares.RequireSelectedTenant)
-	route.Post("/", c.Create)
-	route.Get("/", c.Paginate)
-	route.Get("/:id", c.GetByID)
+	route := app.Group("/subscription")
+	route.Post("/", middlewares.RequireSelectedTenant, c.Create)
+	route.Get("/", middlewares.RequireSelectedTenant, c.Paginate)
+	route.Get("/:id", middlewares.RequireSelectedTenant, c.GetByID)
 	route.Put("/config", middlewares.RequireTenantMember, c.UpsertConfig)
 
 	backoffice := app.Group("/backoffice/subscription", middlewares.RequireBackoffice)

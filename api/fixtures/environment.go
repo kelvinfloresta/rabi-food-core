@@ -207,6 +207,7 @@ func configure(ctx context.Context, env *environment) error {
 	config.GoTrueURL = goTrueURL
 	config.GoTrueServiceKey = serviceKey
 	config.AuthSecret = testAuthSecret
+	config.StripeWebhookSecret = "whsec_integration_test"
 	config.ApiPort = apiPort
 
 	apiHost = "localhost:" + apiPort
