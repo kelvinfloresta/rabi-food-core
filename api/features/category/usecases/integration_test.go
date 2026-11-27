@@ -359,6 +359,57 @@ func (t *TestSuite) Test_CategoryIntegration_Delete() {
 			Status(http.StatusNotFound)
 	})
 
+	// Decision 011: organizing the catalog never takes a product off sale.
+	t.Run("should delete a category with products, which stay on sale without a category", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
+		product, _ := fixtures.Product.GetByID(t.T(), productID)
+
+		httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodDelete, fixtures.Category.URI+product.CategoryID).
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			Expect().
+			Status(http.StatusNoContent)
+
+		after, _ := fixtures.Product.GetByID(t.T(), productID)
+		t.Empty(after.CategoryID)
+
+		catalog := httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodGet, fixtures.Product.URI+"catalog").
+			WithHeader("X-Tenant-ID", tenant.ID).
+			Expect().
+			Status(http.StatusOK).
+			JSON().Object()
+		catalog.Value("products").Array().Length().IsEqual(1)
+		catalog.Value("products").Array().Value(0).Object().HasValue("id", productID).HasValue("categoryId", "")
+		catalog.Value("categories").Array().IsEmpty()
+	})
+
+	t.Run("should delete a category whose products were all deleted", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
+		product, _ := fixtures.Product.GetByID(t.T(), productID)
+
+		httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodDelete, fixtures.Product.URI+productID).
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			Expect().
+			Status(http.StatusNoContent)
+
+		httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodDelete, fixtures.Category.URI+product.CategoryID).
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			Expect().
+			Status(http.StatusNoContent)
+
+		httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodGet, fixtures.Category.URI+product.CategoryID).
+			Expect().
+			Status(http.StatusNotFound)
+	})
+
 	t.Run("should not be able to delete a category from another tenant", func() {
 		anotherTenant := fixtures.Tenant.Create(t.T(), nil)
 		anotherTenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), anotherTenant.ID, anotherTenant.UserID)

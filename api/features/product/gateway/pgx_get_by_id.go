@@ -11,9 +11,10 @@ import (
 func (g *PgxProductGatewayAdapter) GetByID(ctx context.Context, filter GetByIDFilter) (*GetByIDOutput, error) {
 	b := sq.
 		Select("p.id", "p.tenant_id", "p.name", "p.description", "p.photo",
-			"p.category_id", "c.name AS category_name", "p.unit", "p.price", "p.is_active").
+			"COALESCE(p.category_id::text, '') AS category_id", "COALESCE(c.name, '') AS category_name",
+			"p.unit", "p.price", "p.is_active").
 		From("catalog.products p").
-		Join("catalog.categories c ON c.id = p.category_id").
+		LeftJoin("catalog.categories c ON c.id = p.category_id").
 		Where("p.deleted_at IS NULL").
 		Where(sq.Eq{"p.id": filter.ID}).
 		Limit(1).

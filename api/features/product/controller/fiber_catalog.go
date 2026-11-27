@@ -53,7 +53,8 @@ func (c *ProductController) Catalog(ctx *fiber.Ctx) error {
 			Price:         p.Price,
 			DiscountRules: p.DiscountRules,
 		}
-		if _, ok := seen[p.CategoryID]; ok {
+		// A product without a category is listed, but adds no category entry.
+		if _, ok := seen[p.CategoryID]; ok || p.CategoryID == "" {
 			continue
 		}
 		seen[p.CategoryID] = struct{}{}

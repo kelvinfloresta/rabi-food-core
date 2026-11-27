@@ -22,8 +22,8 @@ type ListFilter struct {
 	Name       string
 	CategoryID string
 	IsActive   filter.Bool
-	// WithCategoryName enables an INNER JOIN with catalog.categories to populate
-	// CategoryName in ListOutput. Use only when category names are required,
+	// WithCategoryName joins catalog.categories to populate CategoryName in ListOutput
+	// (empty for a product without a category). Use only when category names are required,
 	// as it adds a join cost to the query.
 	WithCategoryName bool
 	// Limit caps the number of rows returned. Zero means no limit.

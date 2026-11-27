@@ -29,6 +29,7 @@ Agrupadas pelo caminho do cliente: como chega, como compra, de quem são os dado
 
 **Chegada**
 - [006 A vitrine oferece comprar e assinar](decisions/006-vitrine-offers-buy-and-subscribe.md)
+- [011 Excluir uma categoria nunca tira produtos da vitrine](decisions/011-deleted-category-keeps-products-on-vitrine.md)
 
 **Compra**
 - [002 A assinatura é um compromisso; cancelamento e reembolso](decisions/002-subscription-commitment-and-cancellation.md)

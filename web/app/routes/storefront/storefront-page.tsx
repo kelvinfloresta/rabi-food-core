@@ -1,5 +1,6 @@
 import { useLoaderData, useRouteLoaderData, Link } from "react-router"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import type { Route } from "./+types/storefront-page"
 import { resolveTenant } from "~/lib/tenant.server"
 import { apiClient } from "~/lib/api.server"
@@ -24,6 +25,9 @@ type Product = {
 }
 
 type Category = { readonly id: string; readonly name: string }
+
+// Section for products whose category was deleted, shown last (decision 011).
+const OTHER_CATEGORY_ID = "other"
 
 type CatalogResponse = {
   readonly products: readonly Product[]
@@ -60,6 +64,7 @@ function formatPrice(cents: number): string {
 
 export default function StorefrontHome() {
   const { tenant, categories, products, config, isLoggedIn, stripePublishableKey } = useLoaderData<typeof loader>()
+  const { t } = useTranslation()
   if (!tenant) return <InstitutionalPage />
 
   const layout = useRouteLoaderData("routes/storefront/layout") as { tenant: { name: string } }
@@ -75,11 +80,17 @@ export default function StorefrontHome() {
     ? parseFloat(getComputedStyle(firstTitleRef.current).marginBottom)
     : 0
 
-  const { activeCategoryId, offset, barRef, scrollToCategory } = useScrollSpy(categories, titleGap)
+  const otherCategoryName = t("storefront.otherCategory")
+  const categorySections = useMemo(
+    () => withOtherCategory(categories, products, otherCategoryName),
+    [categories, products, otherCategoryName],
+  )
 
-  const productsByCategory = categories.map((cat) => ({
+  const { activeCategoryId, offset, barRef, scrollToCategory } = useScrollSpy(categorySections, titleGap)
+
+  const productsByCategory = categorySections.map((cat) => ({
     category: cat,
-    products: products.filter((p) => p.categoryId === cat.id),
+    products: products.filter((p) => productCategoryId(p) === cat.id),
   }))
 
   useEffect(() => {
@@ -135,7 +146,7 @@ export default function StorefrontHome() {
 
       <CategoryBar
         ref={barRef}
-        categories={categories}
+        categories={categorySections}
         activeCategoryId={activeCategoryId}
         onCategoryClick={scrollToCategory}
       />
@@ -213,4 +224,18 @@ export default function StorefrontHome() {
       {isLoggedIn && <BottomNav />}
     </div>
   )
+}
+
+function productCategoryId(product: Product): string {
+  return product.categoryId || OTHER_CATEGORY_ID
+}
+
+function withOtherCategory(
+  categories: readonly Category[],
+  products: readonly Product[],
+  otherName: string,
+): readonly Category[] {
+  if (!products.some((p) => !p.categoryId)) return categories
+
+  return [...categories, { id: OTHER_CATEGORY_ID, name: otherName }]
 }

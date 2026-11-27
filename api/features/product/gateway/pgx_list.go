@@ -10,15 +10,15 @@ import (
 func (g *PgxProductGatewayAdapter) List(ctx context.Context, filter ListFilter) ([]ListOutput, error) {
 	columns := []string{
 		"p.id", "p.name", "p.description", "p.photo",
-		"p.category_id", "p.unit", "p.price", "p.discount_rules",
+		"COALESCE(p.category_id::text, '') AS category_id", "p.unit", "p.price", "p.discount_rules",
 	}
 
 	var b sq.SelectBuilder
 
 	if filter.WithCategoryName {
-		b = sq.Select(append(columns, "c.name as category_name")...).
+		b = sq.Select(append(columns, "COALESCE(c.name, '') as category_name")...).
 			From("catalog.products p").
-			Join("catalog.categories c ON c.id = p.category_id").
+			LeftJoin("catalog.categories c ON c.id = p.category_id").
 			Where("p.deleted_at IS NULL").
 			PlaceholderFormat(sq.Dollar)
 	} else {

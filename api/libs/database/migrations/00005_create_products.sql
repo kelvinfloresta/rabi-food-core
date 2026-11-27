@@ -6,7 +6,8 @@ CREATE TABLE
         NAME TEXT NOT NULL,
         description TEXT,
         photo TEXT,
-        category_id UUID REFERENCES CATALOG.categories (id),
+        -- Deleting a category leaves its products without one (decision 011).
+        category_id UUID REFERENCES CATALOG.categories (id) ON DELETE SET NULL,
         discount_rules JSONB NOT NULL DEFAULT '[]',
         unit TEXT NOT NULL,
         price BIGINT NOT NULL,

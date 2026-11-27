@@ -4,7 +4,8 @@
     "addToCart": "Adicionar",
     "cart": "Carrinho",
     "checkout": "Finalizar pedido",
-    "empty": "Nenhum produto disponível"
+    "empty": "Nenhum produto disponível",
+    "otherCategory": "Outros"
   },
   "subscription": {
     "drawer": {
