@@ -46,3 +46,27 @@ func (t *MetricsSuite) Test_RequestCounter() {
 			NotContains(`http_requests_total{method="GET",path="/user/me",service="rabi-food-core",status_code="500"}`)
 	})
 }
+
+// Capacity problems (memory leaks, GC pressure, CPU, an exhausted database pool) show only in these.
+func (t *MetricsSuite) Test_RuntimeMetrics() {
+	t.Run("should expose the runtime, process and database pool metrics", func() {
+		body := fixtures.DefaultHTTP(t.T()).
+			GET("/metrics").
+			Expect().
+			Status(http.StatusOK).
+			Body()
+
+		for _, metric := range []string{
+			`go_goroutines{service="rabi-food-core"}`,
+			`go_memstats_heap_alloc_bytes{service="rabi-food-core"}`,
+			"go_gc_duration_seconds",
+			`process_cpu_seconds_total{service="rabi-food-core"}`,
+			`process_resident_memory_bytes{service="rabi-food-core"}`,
+			`db_client_connection_count{db_client_connection_state="used",service="rabi-food-core"}`,
+			`db_client_connection_max{service="rabi-food-core"}`,
+			`db_client_connection_wait_seconds_total{service="rabi-food-core"}`,
+		} {
+			body.Contains(metric)
+		}
+	})
+}

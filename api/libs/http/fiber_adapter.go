@@ -26,6 +26,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/requestid"
+	"github.com/prometheus/client_golang/prometheus"
 
 	jwtware "github.com/gofiber/contrib/jwt"
 )
@@ -45,6 +46,7 @@ func New(
 	subscriptionController *subscription_controller.SubscriptionController,
 	paymentController *payment_controller.PaymentController,
 	healthCheck *HealthCheck,
+	metricsRegistry *prometheus.Registry,
 ) HTTPServer {
 	api := fiber.New(fiber.Config{
 		Immutable:    true,
@@ -60,7 +62,7 @@ func New(
 		},
 	})
 
-	prom := fiberprometheus.New("rabi-food-core")
+	prom := fiberprometheus.NewWithRegistry(metricsRegistry, serviceName, "http", "", nil)
 	prom.RegisterAt(api, "/metrics")
 
 	// Requested by the AWS load balancer to decide whether this instance receives traffic, so the

@@ -64,6 +64,7 @@ func newInjector(dbConfig *config.DatabaseConfig) *do.Injector {
 		subscriptionController := do.MustInvoke[*subscription_controller.SubscriptionController](i)
 		paymentController := do.MustInvoke[*payment_controller.PaymentController](i)
 		healthCheck := do.MustInvoke[*http.HealthCheck](i)
+		metricsRegistry := http.NewMetricsRegistry(do.MustInvoke[*database.PgxAdapter](i))
 
 		if config.ApiPort == "" {
 			return nil, ErrHTTPPortNotConfigured
@@ -79,6 +80,7 @@ func newInjector(dbConfig *config.DatabaseConfig) *do.Injector {
 			subscriptionController,
 			paymentController,
 			healthCheck,
+			metricsRegistry,
 		), nil
 	})
 
