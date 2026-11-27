@@ -23,10 +23,20 @@ tasks:
     desc: "Run the API in a container with the production log pipeline, shipping to Grafana Cloud (env=local)"
     dir: infra/monitoring
     deps: [migrate]
+    vars:
+      # Docker Desktop resolves a path given by the WSL CLI inside the distro, not where Docker writes, so the log
+      # folder's volume must be created by its Windows CLI. Override with DOCKER=docker if that guess is wrong.
+      DOCKER_DETECTED:
+        sh: command -v docker.exe >/dev/null && echo docker.exe || echo docker
+      DOCKER: '{{.DOCKER | default .DOCKER_DETECTED}}'
     preconditions:
       - sh: test -f .env.monitoring
         msg: "Copy infra/monitoring/.env.monitoring.example to .env.monitoring and fill in the Grafana Cloud credentials"
     cmds:
+      # The folder where Docker keeps the containers' stdout, as a volume Alloy mounts.
+      - |
+        {{.DOCKER}} volume inspect rabi-food-docker-logs >/dev/null 2>&1 || {{.DOCKER}} volume create --driver local \
+          -o type=none -o o=bind -o device=/var/lib/docker/containers rabi-food-docker-logs
       - docker compose up --build
     silent: false
 

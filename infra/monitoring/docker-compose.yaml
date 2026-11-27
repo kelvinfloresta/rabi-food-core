@@ -12,6 +12,10 @@ services:
       GOTRUE_URL: http://gotrue:9999
     ports:
       - "3000:3000"
+    logging:
+      driver: json-file
+      options:
+        labels: com.docker.compose.service
     networks:
       - test
 
@@ -23,22 +27,24 @@ services:
       - --server.http.listen-addr=0.0.0.0:12345
       - /etc/alloy/config.alloy
     ports:
-      - "12345:12345" # Alloy UI: what was discovered and where each line went
+      - "12345:12345" # Alloy UI: which log files were found and where each line went
     env_file: .env.monitoring
     environment:
       ENVIRONMENT: local
-      LOG_CONTAINER_FILTER: com.docker.compose.project=rabi-food-observe
       LOG_SERVICES: api
       API_METRICS_TARGET: api:3000
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - docker-logs:/var/lib/docker/containers:ro
       - alloy-data:/var/lib/alloy
     networks:
       - test
 
 volumes:
   alloy-data:
+  docker-logs:
+    external: true
+    name: rabi-food-docker-logs # created by `task observe`
 
 networks:
   test:

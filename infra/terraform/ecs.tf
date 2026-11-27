@@ -35,12 +35,14 @@ resource "aws_cloudwatch_log_group" "gotrue_migration" {
 }
 
 locals {
-  # Written to Docker and shipped by Alloy (config.alloy), not to CloudWatch.
+  # Written to Docker and shipped by Alloy (config.alloy), not to CloudWatch. "labels" puts the container name
+  # in each line, so Alloy knows which service wrote it after the container is gone.
   docker_log_configuration = {
     logDriver = "json-file"
     options = {
       "max-size" = "10m"
       "max-file" = "3"
+      "labels"   = "com.amazonaws.ecs.container-name"
     }
   }
 }
@@ -158,7 +160,6 @@ resource "aws_ecs_task_definition" "api" {
       environment = [
         { name = "ALLOY_CONFIG", value = file("${path.module}/../monitoring/config.alloy") },
         { name = "ENVIRONMENT", value = "production" },
-        { name = "LOG_CONTAINER_FILTER", value = "com.amazonaws.ecs.task-definition-family=rabi-food-api" },
         { name = "LOG_SERVICES", value = "api|gotrue|pdc-agent" },
         { name = "API_METRICS_TARGET", value = "localhost:${var.api_port}" },
         { name = "GRAFANA_LOKI_URL", value = "${data.grafana_cloud_stack.main.logs_url}/loki/api/v1/push" },
@@ -167,10 +168,9 @@ resource "aws_ecs_task_definition" "api" {
         { name = "GRAFANA_PROMETHEUS_INSTANCE_ID", value = tostring(data.grafana_cloud_stack.main.prometheus_user_id) },
       ]
 
-      # Alloy reads the other containers' logs through the host's Docker API, which gives it control of Docker on
-      # this instance (readOnly does not restrict the API); its read position survives restarts.
+      # Alloy reads the files where Docker keeps the containers' stdout; its read position survives restarts.
       mountPoints = [
-        { sourceVolume = "docker_socket", containerPath = "/var/run/docker.sock", readOnly = true },
+        { sourceVolume = "docker_containers", containerPath = "/var/lib/docker/containers", readOnly = true },
         { sourceVolume = "alloy_data", containerPath = "/var/lib/alloy" },
       ]
 
@@ -210,8 +210,8 @@ resource "aws_ecs_task_definition" "api" {
   ])
 
   volume {
-    name      = "docker_socket"
-    host_path = "/var/run/docker.sock"
+    name      = "docker_containers"
+    host_path = "/var/lib/docker/containers"
   }
 
   volume {

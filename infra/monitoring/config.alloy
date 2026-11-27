@@ -2,7 +2,6 @@
 // only in the environment variables below, so what is tested locally is what runs in production.
 //
 //   ENVIRONMENT                     "production" or "local", sent as the env label.
-//   LOG_CONTAINER_FILTER            Docker label selecting this deployment's containers.
 //   LOG_SERVICES                    Regex of the services whose logs are shipped (e.g. "api|gotrue").
 //   API_METRICS_TARGET              host:port of the API's /metrics.
 //   GRAFANA_LOKI_URL                Grafana Cloud Loki push URL (.../loki/api/v1/push).
@@ -13,55 +12,70 @@
 
 // --- Logs ---
 
-discovery.docker "containers" {
-	host             = "unix:///var/run/docker.sock"
-	refresh_interval = "5s"
-
-	filter {
-		name   = "label"
-		values = [sys.env("LOG_CONTAINER_FILTER")]
-	}
+// Docker writes each container's stdout to a file that outlives the container, so a container that crashes right
+// after starting is still read, and lines written while Alloy restarts wait on disk.
+local.file_match "containers" {
+	path_targets = [{"__path__" = "/var/lib/docker/containers/*/*-json.log"}]
+	sync_period  = "5s"
 }
 
-// Only the services that log to Docker are read; the others (e.g. Alloy itself in production) log elsewhere.
-discovery.relabel "log_targets" {
-	targets = discovery.docker.containers.targets
-
-	rule {
-		source_labels = [
-			"__meta_docker_container_label_com_amazonaws_ecs_container_name",
-			"__meta_docker_container_label_com_docker_compose_service",
-		]
-		separator = ""
-		regex     = sys.env("LOG_SERVICES")
-		action    = "keep"
-	}
+loki.source.file "containers" {
+	targets    = local.file_match.containers.targets
+	forward_to = [loki.process.containers.receiver]
 }
 
-discovery.relabel "containers" {
-	targets = []
+// Turns Docker's file format back into the container's own line, named after the service that wrote it.
+loki.process "containers" {
+	forward_to = [loki.process.json.receiver]
 
-	// The container's role: the ECS container name in production, the compose service locally.
-	rule {
-		source_labels = [
-			"__meta_docker_container_label_com_amazonaws_ecs_container_name",
-			"__meta_docker_container_label_com_docker_compose_service",
-		]
-		separator    = ""
-		target_label = "service"
+	// The service name travels in each line's attrs, from the json-file "labels" log option: the ECS container
+	// name in production, the compose service locally.
+	stage.json {
+		expressions = {
+			log             = "",
+			time            = "",
+			ecs_service     = "attrs.\"com.amazonaws.ecs.container-name\"",
+			compose_service = "attrs.\"com.docker.compose.service\"",
+		}
 	}
 
-	rule {
-		target_label = "env"
-		replacement  = sys.env("ENVIRONMENT")
+	stage.template {
+		source   = "service"
+		template = "{{ or .ecs_service .compose_service }}"
 	}
-}
 
-loki.source.docker "containers" {
-	host          = "unix:///var/run/docker.sock"
-	targets       = discovery.relabel.log_targets.output
-	relabel_rules = discovery.relabel.containers.rules
-	forward_to    = [loki.process.json.receiver]
+	stage.labels {
+		values = {service = ""}
+	}
+
+	stage.label_drop {
+		values = ["filename"]
+	}
+
+	// Containers without the service name, or not listed, are not shipped (e.g. Alloy itself in production).
+	stage.match {
+		selector = "{service!~\"" + sys.env("LOG_SERVICES") + "\"}"
+		action   = "drop"
+	}
+
+	stage.static_labels {
+		values = {env = sys.env("ENVIRONMENT")}
+	}
+
+	stage.timestamp {
+		source = "time"
+		format = "RFC3339Nano"
+	}
+
+	// Docker keeps the newline the container wrote.
+	stage.template {
+		source   = "log"
+		template = "{{ TrimSpace .Value }}"
+	}
+
+	stage.output {
+		source = "log"
+	}
 }
 
 // Only level becomes a label: every other field stays in the JSON line and is parsed at query time,

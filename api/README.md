@@ -79,12 +79,13 @@ This command:
 
 * Starts the database (`task db`) and applies the migrations
 * Runs the API in a container (JSON logs, as in production) next to Alloy
+* Creates the `rabi-food-docker-logs` volume, where Alloy reads the containers' stdout (once; it stays)
 * Ships the API's logs and metrics to Grafana Cloud with the label `env="local"`
 
 Once running:
 
 * **Grafana Cloud → Explore:** `{env="local", service="api"}` shows the request lines; `| json` parses their fields
-* **Alloy UI:** [http://localhost:12345](http://localhost:12345) — what was discovered and how many lines were read and sent
+* **Alloy UI:** [http://localhost:12345](http://localhost:12345) — which log files were found and how many lines were read and sent
 
 > `task observe` and `task api` both use port 3000: run one at a time.
 
