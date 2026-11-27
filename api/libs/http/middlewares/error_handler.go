@@ -49,3 +49,15 @@ func ErrorHandler(ctx *fiber.Ctx, err error) error {
 
 	return ctx.Status(http.StatusInternalServerError).Type("json").Send(errBodyInternalError)
 }
+
+// RespondError writes a failed request's response where it is registered, so the middlewares registered
+// before it see the status the client receives; Fiber would otherwise write it only after every middleware
+// returned, and they would read its default 500.
+func RespondError(ctx *fiber.Ctx) error {
+	err := ctx.Next()
+	if err != nil {
+		return ErrorHandler(ctx, err)
+	}
+
+	return nil
+}

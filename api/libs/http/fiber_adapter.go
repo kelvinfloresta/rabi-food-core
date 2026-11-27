@@ -72,6 +72,7 @@ func New(
 		Use(cors.New()).
 		Use(requestid.New()).
 		Use(prom.Middleware).
+		Use(middlewares.RespondError).
 		Use(middlewares.Logging())
 
 	if !config.Env.IsProduction() {
