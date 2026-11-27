@@ -7,6 +7,7 @@ import (
 	product_gateway "github.com/Rabi-IT/rabi-food-core/features/product/gateway"
 	"github.com/Rabi-IT/rabi-food-core/fixtures"
 	"github.com/Rabi-IT/rabi-food-core/libs/database"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 
 	"github.com/gavv/httpexpect/v2"
 	"github.com/google/uuid"
@@ -37,6 +38,39 @@ func TestMySuite(t *testing.T) {
 }
 
 func (t *TestSuite) Test_ProductIntegration_Create() {
+	t.Run("should reject a category that is not an ID", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+
+		httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodPost, fixtures.Product.URI).
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			WithJSON(product_gateway.CreateInput{
+				Name: "Name", CategoryID: "not-an-id", Unit: "Unit", Price: 100, IsActive: true,
+			}).
+			Expect().
+			Status(http.StatusBadRequest)
+	})
+
+	t.Run("should not create a product in another tenant's category", func() {
+		anotherTenant := fixtures.Tenant.Create(t.T(), nil)
+		anotherTenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), anotherTenant.ID, anotherTenant.UserID)
+		anotherCategoryID := fixtures.Category.Create(t.T(), nil, anotherTenantAuth)
+
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+
+		httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodPost, fixtures.Product.URI).
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			WithJSON(product_gateway.CreateInput{
+				Name: "Name", CategoryID: anotherCategoryID, Unit: "Unit", Price: 100, IsActive: true,
+			}).
+			Expect().
+			Status(errs.ErrProductCreateFailed.Status).
+			JSON().Object().HasValue("code", errs.ErrProductCreateFailed.Code)
+	})
+
 	t.Run("should be able to create", func() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
@@ -253,6 +287,57 @@ func (t *TestSuite) Test_ProductIntegration_Patch() {
 			WithJSON(body).
 			Expect().
 			Status(http.StatusForbidden)
+	})
+}
+
+// A product's category can only be set to one of the tenant's categories.
+func (t *TestSuite) Test_ProductIntegration_PatchCategory() {
+	patch := func(auth fixtures.RequestContext, productID string, body any) *httpexpect.Response {
+		return httpexpect.Default(t.T(), fixtures.ApiURL).
+			Request(http.MethodPatch, fixtures.Product.URI+productID).
+			WithHeader("Authorization", "Bearer "+auth.Token).
+			WithJSON(body).
+			Expect()
+	}
+
+	t.Run("should move the product to another category of the tenant", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
+		categoryID := fixtures.Category.Create(t.T(), nil, tenantAuth)
+
+		patch(tenantAuth, productID, product_gateway.PatchValues{CategoryID: new(categoryID)}).
+			Status(http.StatusOK)
+
+		found, _ := fixtures.Product.GetByID(t.T(), productID)
+		t.Equal(categoryID, found.CategoryID)
+	})
+
+	t.Run("should reject an empty category", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
+		before, _ := fixtures.Product.GetByID(t.T(), productID)
+
+		patch(tenantAuth, productID, map[string]any{"categoryId": ""}).
+			Status(http.StatusBadRequest)
+
+		after, _ := fixtures.Product.GetByID(t.T(), productID)
+		t.Equal(before.CategoryID, after.CategoryID)
+	})
+
+	t.Run("should not move the product to another tenant's category", func() {
+		anotherTenant := fixtures.Tenant.Create(t.T(), nil)
+		anotherTenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), anotherTenant.ID, anotherTenant.UserID)
+		anotherCategoryID := fixtures.Category.Create(t.T(), nil, anotherTenantAuth)
+
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
+
+		patch(tenantAuth, productID, product_gateway.PatchValues{CategoryID: new(anotherCategoryID)}).
+			Status(errs.ErrProductPatchFailed.Status).
+			JSON().Object().HasValue("code", errs.ErrProductPatchFailed.Code)
 	})
 }
 

@@ -2,10 +2,13 @@ package gateway
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
+
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 )
 
 func (g *PgxProductGatewayAdapter) Create(ctx context.Context, input CreateInput) (string, error) {
@@ -25,10 +28,13 @@ func (g *PgxProductGatewayAdapter) Create(ctx context.Context, input CreateInput
 		PlaceholderFormat(sq.Dollar).
 		ToSql()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%w: %w", errs.ErrProductCreateFailed, err)
 	}
 
 	_, err = g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", errs.ErrProductCreateFailed, err)
+	}
 
-	return id, err
+	return id, nil
 }

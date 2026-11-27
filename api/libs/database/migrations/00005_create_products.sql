@@ -6,15 +6,18 @@ CREATE TABLE
         NAME TEXT NOT NULL,
         description TEXT,
         photo TEXT,
-        -- Deleting a category leaves its products without one (decision 011).
-        category_id UUID REFERENCES CATALOG.categories (id) ON DELETE SET NULL,
+        category_id UUID,
         discount_rules JSONB NOT NULL DEFAULT '[]',
         unit TEXT NOT NULL,
         price BIGINT NOT NULL,
         is_active BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TIMESTAMPTZ,
         updated_at TIMESTAMPTZ,
-        deleted_at TIMESTAMPTZ
+        deleted_at TIMESTAMPTZ,
+        -- A product only joins a category of its own tenant. Deleting the category leaves the product
+        -- without one (decision 011): only category_id is cleared.
+        CONSTRAINT products_category_fkey FOREIGN KEY (tenant_id, category_id)
+            REFERENCES CATALOG.categories (tenant_id, id) ON DELETE SET NULL (category_id)
     );
 
 COMMENT ON COLUMN CATALOG.products.price IS 'Price in cents.';

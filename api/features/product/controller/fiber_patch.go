@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
 	"github.com/Rabi-IT/rabi-food-core/features/product/gateway"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/http/parser"
 	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 	"github.com/Rabi-IT/rabi-food-core/libs/validator"
@@ -27,6 +29,7 @@ import (
 // @Router /product/{id} [patch].
 func (c *ProductController) Patch(ctx *fiber.Ctx) error {
 	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "patch-product"
 
 	session := app_context.GetSession(uctx)
 	filter := gateway.PatchFilter{
@@ -37,7 +40,7 @@ func (c *ProductController) Patch(ctx *fiber.Ctx) error {
 	data := gateway.PatchValues{}
 	err := parser.ParseBody(ctx, &data)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
 	err = validator.V.Struct(data)
@@ -45,7 +48,6 @@ func (c *ProductController) Patch(ctx *fiber.Ctx) error {
 		return err
 	}
 
-	logger.GetWideEvent(uctx).Event = "patch-product"
 	updated, err := c.usecase.Patch(uctx, filter, data)
 
 	if err != nil {

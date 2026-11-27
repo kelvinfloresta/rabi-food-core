@@ -3,7 +3,7 @@ resource "stripe_apple_pay_domain" "app" {
 }
 
 resource "stripe_webhook_endpoint" "subscription" {
-  url = "https://${var.domain_name}/subscription/confirm-payment"
+  url = "https://${var.domain_name}/subscription/webhook/payment-received"
 
   enabled_events = [
     "payment_intent.succeeded",

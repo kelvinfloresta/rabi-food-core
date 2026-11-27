@@ -2,9 +2,12 @@ package gateway
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
+
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 )
 
 func (g *PgxProductGatewayAdapter) Patch(ctx context.Context, filter PatchFilter, values PatchValues) (bool, error) {
@@ -43,10 +46,13 @@ func (g *PgxProductGatewayAdapter) Patch(ctx context.Context, filter PatchFilter
 
 	sql, args, err := b.ToSql()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: %w", errs.ErrProductPatchFailed, err)
 	}
 
 	tag, err := g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errs.ErrProductPatchFailed, err)
+	}
 
-	return tag.RowsAffected() > 0, err
+	return tag.RowsAffected() > 0, nil
 }

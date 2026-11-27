@@ -33,6 +33,8 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
         aws_secretsmanager_secret.gotrue_service_key.arn,
         aws_secretsmanager_secret.gotrue_db_url.arn,
         aws_secretsmanager_secret.grafana_pdc_token.arn,
+        aws_secretsmanager_secret.stripe_secret_key.arn,
+        aws_secretsmanager_secret.stripe_webhook_secret.arn,
       ]
     }]
   })

@@ -33,6 +33,7 @@ Feature-based modular monolith: `api/features/<feature>/{controller,gateway,rout
 
 ## Routes
 - A group's middleware (`app.Group(prefix, mw)`) runs for every path under the prefix, even routes registered outside the group. When a prefix mixes routes with different rules (e.g. the subscription payment webhook, called without a tenant), put the middleware on each route instead.
+- The subscription payment webhook path is registered in Stripe by `infra/terraform/stripe.tf`: change both together.
 
 ## Handlers
 - Set `logger.GetWideEvent(uctx).Event = "<verb>-<entity>"` first, so parse and validation failures are logged under it; then parse, `validator.V.Struct(data)`, and call the use case. Most handlers still set it after parsing, and some read handlers miss it — fix both when touching them.

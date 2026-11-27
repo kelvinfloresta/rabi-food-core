@@ -17,6 +17,11 @@ func main() {
 	l := logger.New().Logger()
 	ctx := logger.WithContext(context.Background(), &l)
 
+	err := config.Validate()
+	if err != nil {
+		l.Fatal().Err(err).Msg("Invalid configuration")
+	}
+
 	l.
 		Info().
 		Str("env", config.Env.String()).
@@ -26,7 +31,7 @@ func main() {
 
 	db := do.MustInvoke[database.Database](injector)
 
-	err := db.Start(ctx)
+	err = db.Start(ctx)
 	if err != nil {
 		l.Fatal().Err(err).Msg("Failed to start database")
 	}

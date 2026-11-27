@@ -86,6 +86,8 @@ resource "aws_ecs_task_definition" "api" {
         { name = "DATABASE_PASSWORD", valueFrom = aws_secretsmanager_secret.db_password.arn },
         { name = "AUTH_SECRET", valueFrom = aws_secretsmanager_secret.auth_secret.arn },
         { name = "GOTRUE_SERVICE_KEY", valueFrom = aws_secretsmanager_secret.gotrue_service_key.arn },
+        { name = "STRIPE_SECRET_KEY", valueFrom = aws_secretsmanager_secret.stripe_secret_key.arn },
+        { name = "STRIPE_WEBHOOK_SECRET", valueFrom = aws_secretsmanager_secret.stripe_webhook_secret.arn },
       ]
 
       logConfiguration = local.docker_log_configuration

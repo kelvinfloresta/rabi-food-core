@@ -53,7 +53,7 @@ type CreateInput struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Photo       string `json:"photo"`
-	CategoryID  string `json:"categoryId"  validate:"required"`
+	CategoryID  string `json:"categoryId"  validate:"required,uuid"`
 	// Unit of measurement (e.g., "kg", "liter", "piece")
 	Unit          string         `json:"unit"`
 	Price         uint           `json:"price"`
@@ -88,7 +88,7 @@ type PatchValues struct {
 	Name        *string `json:"name"`
 	Description *string `json:"description"`
 	Photo       *string `json:"photo"`
-	CategoryID  *string `json:"categoryId"`
+	CategoryID  *string `json:"categoryId"  validate:"omitnil,uuid"`
 	Unit        *string `json:"unit"`
 	Price       *uint   `json:"price"`
 	IsActive    *bool   `json:"isActive"`
