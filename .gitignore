@@ -1,4 +1,5 @@
 .env.infra
+.env.test
 
 # Grafana Cloud credentials for the local log pipeline test
 infra/monitoring/.env.monitoring
