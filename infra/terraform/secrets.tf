@@ -1,5 +1,7 @@
 resource "aws_secretsmanager_secret" "db_password" {
   name = "rabi-food/db-password"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "db_password" {
@@ -9,6 +11,8 @@ resource "aws_secretsmanager_secret_version" "db_password" {
 
 resource "aws_secretsmanager_secret" "auth_secret" {
   name = "rabi-food/auth-secret"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "auth_secret" {
@@ -18,6 +22,8 @@ resource "aws_secretsmanager_secret_version" "auth_secret" {
 
 resource "aws_secretsmanager_secret" "grafana_token" {
   name = "rabi-food/grafana-token"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "grafana_token" {
@@ -27,6 +33,8 @@ resource "aws_secretsmanager_secret_version" "grafana_token" {
 
 resource "aws_secretsmanager_secret" "gotrue_service_key" {
   name = "rabi-food/gotrue-service-key"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "gotrue_service_key" {
@@ -36,6 +44,8 @@ resource "aws_secretsmanager_secret_version" "gotrue_service_key" {
 
 resource "aws_secretsmanager_secret" "gotrue_db_url" {
   name = "rabi-food/gotrue-db-url"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "gotrue_db_url" {
@@ -45,6 +55,8 @@ resource "aws_secretsmanager_secret_version" "gotrue_db_url" {
 
 resource "aws_secretsmanager_secret" "stripe_secret_key" {
   name = "rabi-food/stripe-secret-key"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "stripe_secret_key" {
@@ -54,6 +66,8 @@ resource "aws_secretsmanager_secret_version" "stripe_secret_key" {
 
 resource "aws_secretsmanager_secret" "stripe_webhook_secret" {
   name = "rabi-food/stripe-webhook-secret"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "stripe_webhook_secret" {
@@ -64,6 +78,8 @@ resource "aws_secretsmanager_secret_version" "stripe_webhook_secret" {
 # Grafana reads the analytics views as this database user (created by `migrate up`, which receives this secret).
 resource "aws_secretsmanager_secret" "grafana_reader_password" {
   name = "rabi-food/grafana-reader-password"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "grafana_reader_password" {
@@ -73,6 +89,8 @@ resource "aws_secretsmanager_secret_version" "grafana_reader_password" {
 
 resource "aws_secretsmanager_secret" "grafana_pdc_token" {
   name = "rabi-food/grafana-pdc-token"
+  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
+  recovery_window_in_days = 0
 }
 
 resource "aws_secretsmanager_secret_version" "grafana_pdc_token" {
