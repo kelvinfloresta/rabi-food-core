@@ -1,7 +1,3 @@
-resource "stripe_apple_pay_domain" "app" {
-  domain_name = var.domain_name
-}
-
 resource "stripe_webhook_endpoint" "subscription" {
   url = "https://${var.domain_name}/subscription/webhook/payment-received"
 

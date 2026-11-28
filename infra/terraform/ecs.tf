@@ -271,6 +271,11 @@ resource "aws_launch_template" "ecs_instance" {
     name = aws_iam_instance_profile.ecs_instance.name
   }
 
+  # Out of CPU credits the instance drops to its baseline instead of billing the surplus: a fixed cost.
+  credit_specification {
+    cpu_credits = "standard"
+  }
+
   network_interfaces {
     associate_public_ip_address = true
     security_groups             = [aws_security_group.ecs_tasks.id]
