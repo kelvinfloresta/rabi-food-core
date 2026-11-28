@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
 
+# Shares the production database's queue with db-rollback.yml: never two schema changes at once.
+concurrency:
+  group: production-database
+  cancel-in-progress: false
+
 jobs:
   test:
     uses: ./.github/workflows/test.yml
@@ -41,23 +46,27 @@ jobs:
           docker push $ECR_REGISTRY/rabi-food-core:$API_VERSION
           docker push $ECR_REGISTRY/rabi-food-core:latest
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Run Migrations
+      # A restorable copy of the database from just before this release's migrations. Skipped when it
+      # already exists, so a re-run does not fail.
+      - name: Snapshot the database
         env:
-          DATABASE_HOST: ${{ secrets.DATABASE_HOST_PRODUCTION }}
-          DATABASE_USER: ${{ secrets.DATABASE_USER_PRODUCTION }}
-          DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD_PRODUCTION }}
-          DATABASE_PORT: ${{ secrets.DATABASE_PORT_PRODUCTION }}
-          DATABASE_NAME: ${{ secrets.DATABASE_NAME_PRODUCTION }}
+          API_VERSION: ${{ github.event.release.tag_name }}
         run: |
-          go run github.com/pressly/goose/v3/cmd/goose@v3.27.0 \
-            -dir libs/database/migrations postgres \
-            "host=${DATABASE_HOST} user=${DATABASE_USER} password=${DATABASE_PASSWORD} port=${DATABASE_PORT} dbname=${DATABASE_NAME}" \
-            up
+          SNAPSHOT="rabi-food-pre-$(echo "$API_VERSION" | tr -c 'a-zA-Z0-9-\n' '-')"
+          if ! aws rds describe-db-snapshots --db-snapshot-identifier "$SNAPSHOT" >/dev/null 2>&1; then
+            aws rds create-db-snapshot --db-instance-identifier rabi-food-postgres --db-snapshot-identifier "$SNAPSHOT"
+          fi
+          aws rds wait db-snapshot-available --db-snapshot-identifier "$SNAPSHOT"
+
+      # Inside the VPC, from this release's image: the database stays private. Also sets up the dashboards'
+      # database login.
+      - name: Run migrations
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          API_VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          ../infra/scripts/run-migrate-task.sh --image "$ECR_REGISTRY/rabi-food-core:$API_VERSION" \
+            --env "API_VERSION=$API_VERSION" up
 
       - name: Update ECS task definition
         env:
@@ -74,26 +83,3 @@ jobs:
           NEW_ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_TASK_DEF" \
             --query 'taskDefinition.taskDefinitionArn' --output text)
           aws ecs update-service --cluster rabi-food --service rabi-food-api --task-definition $NEW_ARN
-
-      # The dashboards' login: analytics_reader comes from the migrations, the password from Terraform's secret.
-      # After the ECS update, so a failure here never holds back the release.
-      - name: Grant the dashboards' database user
-        env:
-          DATABASE_HOST: ${{ secrets.DATABASE_HOST_PRODUCTION }}
-          DATABASE_USER: ${{ secrets.DATABASE_USER_PRODUCTION }}
-          PGPASSWORD: ${{ secrets.DATABASE_PASSWORD_PRODUCTION }}
-          DATABASE_PORT: ${{ secrets.DATABASE_PORT_PRODUCTION }}
-          DATABASE_NAME: ${{ secrets.DATABASE_NAME_PRODUCTION }}
-        run: |
-          READER_PASSWORD=$(aws secretsmanager get-secret-value --secret-id rabi-food/grafana-reader-password \
-            --query SecretString --output text)
-          echo "::add-mask::$READER_PASSWORD"
-          psql "host=${DATABASE_HOST} port=${DATABASE_PORT} user=${DATABASE_USER} dbname=${DATABASE_NAME} sslmode=require" \
-            -v ON_ERROR_STOP=1 -v reader_password="$READER_PASSWORD" <<'SQL'
-          SELECT 'CREATE ROLE grafana_reader LOGIN'
-          WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana_reader') \gexec
-          SELECT format('ALTER ROLE grafana_reader WITH LOGIN PASSWORD %L', :'reader_password') \gexec
-          ALTER ROLE grafana_reader CONNECTION LIMIT 3;
-          ALTER ROLE grafana_reader SET statement_timeout = '30s';
-          GRANT analytics_reader TO grafana_reader;
-          SQL

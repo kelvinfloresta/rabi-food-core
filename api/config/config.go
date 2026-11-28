@@ -16,7 +16,10 @@ var (
 	StripeSecretKey      = os.Getenv("STRIPE_SECRET_KEY")
 	StripePublishableKey = os.Getenv("STRIPE_PUBLISHABLE_KEY")
 	StripeWebhookSecret  = os.Getenv("STRIPE_WEBHOOK_SECRET")
-	Database             = &DatabaseConfig{
+	// GrafanaReaderPassword is the password of the platform dashboards' database login, set by the migrate
+	// command. Empty skips that setup (local development has no dashboards).
+	GrafanaReaderPassword = os.Getenv("GRAFANA_READER_PASSWORD")
+	Database              = &DatabaseConfig{
 		Host:         os.Getenv("DATABASE_HOST"),
 		DatabaseName: os.Getenv("DATABASE_NAME"),
 		User:         os.Getenv("DATABASE_USER"),

@@ -1,6 +1,8 @@
 package database
 
 import (
+	"net"
+	"net/url"
 	"context"
 	"errors"
 	"fmt"
@@ -30,7 +32,7 @@ func NewPgx(c *config.DatabaseConfig) Database {
 func (g *PgxAdapter) Connect(ctx context.Context) error {
 	logger.Get(ctx).Info().Msg("Connecting to database: " + g.config.String())
 
-	poolConfig, err := pgxpool.ParseConfig(parseDSN(g.config))
+	poolConfig, err := pgxpool.ParseConfig(DSN(g.config))
 	if err != nil {
 		return err
 	}
@@ -96,7 +98,15 @@ func scanTimestamptzInUTC(_ context.Context, conn *pgx.Conn) error {
 	return nil
 }
 
-func parseDSN(d *config.DatabaseConfig) string {
-	return fmt.Sprintf("host=%s user=%s password=%s port=%s database=%s",
-		d.Host, d.User, d.Password, d.Port, d.DatabaseName)
+// DSN is the connection string for the configured database, as a URL: its parts are escaped, so any password
+// parses, and pgx masks the password if the string ever appears in an error.
+func DSN(d *config.DatabaseConfig) string {
+	u := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(d.User, d.Password),
+		Host:   net.JoinHostPort(d.Host, d.Port),
+		Path:   "/" + d.DatabaseName,
+	}
+
+	return u.String()
 }

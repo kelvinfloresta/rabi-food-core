@@ -61,7 +61,7 @@ resource "aws_secretsmanager_secret_version" "stripe_webhook_secret" {
   secret_string = stripe_webhook_endpoint.subscription.secret
 }
 
-# Grafana reads the analytics views as this database user (created by deploy.yml, which reads this secret).
+# Grafana reads the analytics views as this database user (created by `migrate up`, which receives this secret).
 resource "aws_secretsmanager_secret" "grafana_reader_password" {
   name = "rabi-food/grafana-reader-password"
 }

@@ -7,7 +7,7 @@ paths:
 # Infrastructure
 
 ## Checks
-- `task validate_alloy` for `infra/monitoring/config.alloy`; `terraform fmt -check` and `terraform validate` in `infra/terraform`. Known validate failure: `stripe_apple_pay_domain` in `stripe.tf` is not supported by the pinned Stripe provider.
+- `task validate_alloy` for `infra/monitoring/config.alloy`; `terraform fmt -check` and `terraform validate` in `infra/terraform`.
 - Terraform is applied by hand (`task tf:apply`), never by CI; prepare changes and let the user run `plan`/`apply`.
 
 ## Logs and metrics
@@ -17,12 +17,21 @@ paths:
 - People's data never leaves for Grafana Cloud (decision 010): a service whose lines carry e-mails, user ids or IPs gets a masking `stage.match` in `loki.process`, as GoTrue has; test new patterns against sample lines with `loki.echo` first.
 - Accepted overlap: while a deploy runs the old and new task side by side on one instance, both Alloys ship both tasks' lines and share `/var/lib/alloy`. Loki drops exact duplicates; the bytes are still billed. Moving Alloy to one daemon per instance would end it.
 - Besides `service` and `env`, only `level` becomes a Loki label. Request fields stay in the JSON line and are parsed at query time — a new label multiplies the index.
+- The ECS instances use standard CPU credits (`credit_specification` in the launch template): out of credits they drop to the baseline instead of billing the surplus. A load test or a traffic spike shows up as throttling, never as a bill.
 - Keep the Alloy image version the same in `infra/terraform/ecs.tf`, `infra/monitoring/docker-compose.yaml` and `Taskfile.yml`.
 
 ## Platform dashboards
 - Grafana Cloud reaches the private database through the `pdc-agent` container; never make RDS public or open its security group to reach it.
 - Dashboards live in `infra/terraform/dashboards/*.json` and query the `analytics` views only, with plain SQL (no Grafana macros): the analytics integration test runs each query as `analytics_reader`.
-- The `grafana_reader` login is created by `deploy.yml` from the `rabi-food/grafana-reader-password` secret; no password goes in a migration. Its `CONNECTION LIMIT` and the data source's `maxOpenConns` (`grafana.tf`) move together: the pool must stay below the limit, or panels fail at random. The CI user (not managed by Terraform) needs `secretsmanager:GetSecretValue` on that secret, and the secret must exist (`terraform apply`) before the release.
+- The `grafana_reader` login is created by `migrate up` (`libs/database/migrate`) from the `rabi-food/grafana-reader-password` secret, which the migrate task receives; no password goes in a migration. Its `CONNECTION LIMIT` and the data source's `maxOpenConns` (`grafana.tf`) move together: the pool must stay below the limit, or panels fail at random.
+
+## Database changes in production
+- CI never connects to the database: `deploy.yml` snapshots RDS (`rabi-food-pre-<tag>`), then runs `migrate up` as a one-off ECS task (`rabi-food-migrate`, `migrate.tf`) from the release's image, in the API's subnets and security group, and fails unless it exits 0. Its log is in CloudWatch (`/ecs/rabi-food-migrate`).
+- Rolling back: `db-rollback.yml` (manual) runs `migrate down-to <version>`. When a down step cannot undo a change, restore the release's snapshot to a new instance and point the API at it.
+- `task seed:prod` loads the demo data through the same task, for load tests only.
+- A change to `migrate.tf` or its log group must be applied before the release that needs it: the task fails to start without them.
+- What the CI user needs for this (today it has `AdministratorAccess`, which covers it; keep the list if that is ever narrowed): `rds:CreateDBSnapshot`, `rds:DescribeDBSnapshots`, `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, `ecs:RunTask`, `ecs:StopTask`, `ecs:DescribeTasks`, `ecs:DescribeServices`, `iam:PassRole` on the execution role, `logs:GetLogEvents` on `/ecs/rabi-food-migrate`.
+- Release snapshots are manual and never expire: delete old `rabi-food-pre-*` snapshots by hand (each one is billed storage).
 
 ## ECS task definition
 - Releases register a new revision from the live one and edit `containerDefinitions[0]` (`.github/workflows/deploy.yml`): `api` must stay the first container.

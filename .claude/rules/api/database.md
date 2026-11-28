@@ -21,7 +21,8 @@ paths:
 - Timezone-dependent business rules (delivery dates, cutoff, cron) use `time.LoadLocation` + `.In(loc)` explicitly.
 
 ## Migrations
-- Files in `libs/database/migrations/` with goose annotations; the app binary never runs them (`task migrate` does).
+- Files in `libs/database/migrations/` with goose annotations, embedded in the `migrate` binary (`cmd/migrate`); the API server never runs them. Locally `task migrate`; in production `deploy.yml` runs `migrate up` as a one-off ECS task (`infra/scripts/run-migrate-task.sh`).
+- Every migration needs a working down step: `db-rollback.yml` rolls production back with them, and `libs/database/migrate` tests roll every migration back and forth.
 - **Pre-production (current):** schema changes go straight into the table's `create` migration — no incremental `add_x_to_y` files. Recreate the local DB afterwards: `task db-down && task db && task migrate && task seed`.
 - **After go-live:** never edit an applied migration; every change is a new migration.
 - Integration tests apply every migration on a fresh database: a SQL error at test startup means the migration chain is broken for any new environment.

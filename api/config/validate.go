@@ -18,29 +18,15 @@ const minAuthSecretLength = 32
 // of failing on the first request that needs it, or worse, running unprotected (an empty webhook secret
 // accepts forged payments).
 func Validate() error {
-	required := []struct {
-		name  string
-		value string
-	}{
+	errs := missing([]setting{
 		{"API_PORT", ApiPort},
 		{"AUTH_SECRET", AuthSecret},
 		{"GOTRUE_URL", GoTrueURL},
 		{"GOTRUE_SERVICE_KEY", GoTrueServiceKey},
 		{"STRIPE_SECRET_KEY", StripeSecretKey},
 		{"STRIPE_WEBHOOK_SECRET", StripeWebhookSecret},
-		{"DATABASE_HOST", Database.Host},
-		{"DATABASE_PORT", Database.Port},
-		{"DATABASE_NAME", Database.DatabaseName},
-		{"DATABASE_USER", Database.User},
-		{"DATABASE_PASSWORD", Database.Password},
-	}
-
-	var errs []error
-	for _, setting := range required {
-		if setting.value == "" {
-			errs = append(errs, fmt.Errorf("%w: %s", ErrMissingSetting, setting.name))
-		}
-	}
+	})
+	errs = append(errs, ValidateDatabase())
 
 	if AuthSecret != "" && len(AuthSecret) < minAuthSecretLength {
 		errs = append(errs, fmt.Errorf("%w: at least %d characters", ErrShortAuthSecret, minAuthSecretLength))
@@ -51,4 +37,31 @@ func Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// ValidateDatabase reports the missing database settings: all that the migrate command needs.
+func ValidateDatabase() error {
+	return errors.Join(missing([]setting{
+		{"DATABASE_HOST", Database.Host},
+		{"DATABASE_PORT", Database.Port},
+		{"DATABASE_NAME", Database.DatabaseName},
+		{"DATABASE_USER", Database.User},
+		{"DATABASE_PASSWORD", Database.Password},
+	})...)
+}
+
+type setting struct {
+	name  string
+	value string
+}
+
+func missing(settings []setting) []error {
+	var errs []error
+	for _, s := range settings {
+		if s.value == "" {
+			errs = append(errs, fmt.Errorf("%w: %s", ErrMissingSetting, s.name))
+		}
+	}
+
+	return errs
 }

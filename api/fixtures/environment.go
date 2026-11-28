@@ -6,16 +6,14 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"time"
 
 	"github.com/Rabi-IT/rabi-food-core/config"
+	"github.com/Rabi-IT/rabi-food-core/libs/database/migrate"
 
 	"github.com/golang-jwt/jwt/v5"
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used by goose
-	"github.com/pressly/goose/v3"
+	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver used by the migrations
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/network"
@@ -148,27 +146,14 @@ func startGoTrue(ctx context.Context, nw *testcontainers.DockerNetwork) (testcon
 }
 
 func runMigrations(db *sql.DB) error {
-	err := goose.SetDialect("postgres")
+	m, err := migrate.New(db)
 	if err != nil {
-		return fmt.Errorf("goose dialect: %w", err)
+		return err
 	}
 
-	goose.SetLogger(goose.NopLogger())
+	_, err = m.Up(context.Background())
 
-	err = goose.Up(db, migrationsDir())
-	if err != nil {
-		return fmt.Errorf("run migrations: %w", err)
-	}
-
-	return nil
-}
-
-// migrationsDir resolves the migrations folder from this file, since `go test` runs each
-// package with its own directory as the working directory.
-func migrationsDir() string {
-	_, file, _, _ := runtime.Caller(0) //nolint:dogsled // only the caller file path is needed
-
-	return filepath.Join(filepath.Dir(file), "..", "libs", "database", "migrations")
+	return err
 }
 
 // configure points the application config at the containers. It must run before the DI

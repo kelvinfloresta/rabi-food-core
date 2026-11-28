@@ -3,7 +3,6 @@
 version: '3'
 
 vars:
-  GOOSE_VERSION: v3.27.0 # keep in sync with api/go.mod
   GOTESTSUM_VERSION: v1.13.0
 
 tasks:
@@ -111,26 +110,23 @@ tasks:
     dotenv: ["../.env.test"]
     deps: [db]
     cmds:
-      - echo "goose {{.GOOSE_VERSION}}"
-      - go run github.com/pressly/goose/v3/cmd/goose@{{.GOOSE_VERSION}} -dir libs/database/migrations postgres "host=${DATABASE_HOST} user=${DATABASE_USER} password=${DATABASE_PASSWORD} port=${DATABASE_PORT} dbname=${DATABASE_NAME}" up
+      - go run ./cmd/migrate up
     silent: false
 
   migrate-status:
-    desc: "Show migration status"
+    desc: "Show the last applied migration"
     dir: api
     dotenv: ["../.env.test"]
     cmds:
-      - echo "goose {{.GOOSE_VERSION}}"
-      - go run github.com/pressly/goose/v3/cmd/goose@{{.GOOSE_VERSION}} -dir libs/database/migrations postgres "host=${DATABASE_HOST} user=${DATABASE_USER} password=${DATABASE_PASSWORD} port=${DATABASE_PORT} dbname=${DATABASE_NAME}" status
+      - go run ./cmd/migrate version
     silent: false
 
   migrate-down:
-    desc: "Rollback the last migration"
+    desc: "Roll back to a migration version: task migrate-down -- <version>"
     dir: api
     dotenv: ["../.env.test"]
     cmds:
-      - echo "goose {{.GOOSE_VERSION}}"
-      - go run github.com/pressly/goose/v3/cmd/goose@{{.GOOSE_VERSION}} -dir libs/database/migrations postgres "host=${DATABASE_HOST} user=${DATABASE_USER} password=${DATABASE_PASSWORD} port=${DATABASE_PORT} dbname=${DATABASE_NAME}" down
+      - go run ./cmd/migrate down-to {{.CLI_ARGS}}
     silent: false
 
   mockgen:
@@ -160,6 +156,14 @@ tasks:
     dir: infra/terraform
     cmds:
       - terraform apply
+
+  seed:prod:
+    desc: "Load the demo data into production, for load tests (runs inside the VPC)"
+    dir: "{{.ROOT_DIR}}"
+    dotenv: [".env.infra"]
+    prompt: "This writes the demo tenants and products into PRODUCTION. Continue?"
+    cmds:
+      - infra/scripts/run-migrate-task.sh --env ALLOW_SEED=true seed
 
   tf:destroy:
     desc: "Destroy all infrastructure"

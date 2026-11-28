@@ -1,0 +1,45 @@
+name: Roll back production migrations
+
+# Rolls the schema back to a migration version with each migration's down step. Roll the API back to a
+# release that works with that schema first, or the running API breaks against it. Restoring the snapshot a
+# release takes is the fallback when a down step cannot undo the change (see .claude/rules/infra.md).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Migration version to roll back to (e.g. 7 keeps 00001..00007)
+        required: true
+        type: number
+
+# Shares the production database's queue with deploy.yml: never two schema changes at once.
+concurrency:
+  group: production-database
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Fetch Repository
+        uses: actions/checkout@v5
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # Down steps drop data: keep a restorable copy first.
+      - name: Snapshot the database
+        run: |
+          SNAPSHOT="rabi-food-pre-rollback-${{ github.run_id }}-${{ github.run_attempt }}"
+          aws rds create-db-snapshot --db-instance-identifier rabi-food-postgres --db-snapshot-identifier "$SNAPSHOT"
+          aws rds wait db-snapshot-available --db-snapshot-identifier "$SNAPSHOT"
+
+      # The latest migrate revision carries the image of the last release, which knows every migration's down.
+      - name: Roll back
+        env:
+          VERSION: ${{ inputs.version }}
+        run: infra/scripts/run-migrate-task.sh down-to "$VERSION"
