@@ -7,6 +7,7 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/features/category/gateway"
 	"github.com/Rabi-IT/rabi-food-core/fixtures"
 	"github.com/Rabi-IT/rabi-food-core/libs/database"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/http/middlewares"
 
 	"github.com/gavv/httpexpect/v2"
@@ -128,6 +129,19 @@ func (t *TestSuite) Test_CategoryIntegration_Create() {
 			WithJSON(body).
 			Expect().
 			Status(http.StatusForbidden)
+	})
+
+	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+
+		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, fixtures.Category.URI).
+			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+			WithHeader("Content-Type", "application/json").
+			WithText("{not json").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
 	})
 }
 

@@ -246,6 +246,20 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 			HasValue("code", execpectedError.Code).
 			HasValue("fullCode", execpectedError.FullCode)
 	})
+
+	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
+
+		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, fixtures.Order.URI).
+			WithHeader("Authorization", "Bearer "+userAuth.Token).
+			WithHeader("X-Tenant-ID", userAuth.TenantID).
+			WithHeader("Content-Type", "application/json").
+			WithText("{not json").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
+	})
 }
 
 func (t *TestSuite) Test_OrderIntegration_GetByID() {

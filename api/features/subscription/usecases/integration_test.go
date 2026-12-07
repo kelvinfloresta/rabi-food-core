@@ -140,6 +140,20 @@ func (t *TestSuite) Test_SubscriptionIntegration_Create() {
 			Status(http.StatusCreated).
 			Body().NotEmpty()
 	})
+
+	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
+
+		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, fixtures.Subscription.URI).
+			WithHeader("Authorization", "Bearer "+userAuth.Token).
+			WithHeader("X-Tenant-ID", userAuth.TenantID).
+			WithHeader("Content-Type", "application/json").
+			WithText("{not json").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
+	})
 }
 
 func (t *TestSuite) Test_SubscriptionIntegration_GetByID() {
