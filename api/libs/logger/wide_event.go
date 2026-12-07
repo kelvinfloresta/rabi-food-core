@@ -234,10 +234,10 @@ func (w *WideEvent) MarshalZerologObject(e *zerolog.Event) {
 	defer w.mu.Unlock()
 
 	e.
-		Str("method", w.Method).
-		Str("path", w.Path).
-		Str("query", w.Query).
-		Int("status", w.StatusCode).
+		Str(string(semconv.HTTPRequestMethodKey), w.Method).
+		Str(string(semconv.URLPathKey), w.Path).
+		Str(string(semconv.URLQueryKey), w.Query).
+		Int(string(semconv.HTTPResponseStatusCodeKey), w.StatusCode).
 		Int64("latency_ms", w.LatencyMs)
 
 	// request_id is also sent to the client (X-Request-ID header), so a reported failure can be found.
@@ -262,7 +262,7 @@ func (w *WideEvent) MarshalZerologObject(e *zerolog.Event) {
 		e.Str("subscription_id", w.subscriptionID)
 	}
 	if w.authUserID != "" {
-		e.Str("auth_user_id", w.authUserID)
+		e.Str(string(semconv.UserIDKey), w.authUserID)
 	}
 	if w.selectedTenantID != "" {
 		e.Str("selected_tenant_id", w.selectedTenantID)

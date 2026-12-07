@@ -10,6 +10,7 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/config"
 
 	"github.com/rs/zerolog"
+	semconv "go.opentelemetry.io/otel/semconv/v1.41.0"
 )
 
 var base zerolog.Logger
@@ -76,7 +77,7 @@ func SetOutput(out io.Writer) {
 
 // newLogger holds what every environment shares: only the writer differs between them.
 func newLogger(writer io.Writer) zerolog.Logger {
-	return zerolog.New(writer).With().Timestamp().Str("version", config.ApiVersion).Logger()
+	return zerolog.New(writer).With().Timestamp().Str(string(semconv.ServiceVersionKey), config.ApiVersion).Logger()
 }
 
 // Get retrieves the logger from the given context.

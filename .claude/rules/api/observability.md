@@ -9,11 +9,11 @@ Why: `docs/decisions/009-observability-signals.md`.
 
 ## Signals and their jobs
 Each signal answers a different question; do not make one do another's job.
-- **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. A few indexed fields with few distinct values (`event`, `status`, `error.type`, `db.response.status_code`) find and count failures while investigating; `exception.message` is not indexed and is read after finding the line. Logs are paid by volume: short lines and few indexed fields, not more lines.
+- **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. A few indexed fields with few distinct values (`event`, `http.response.status_code`, `error.type`, `db.response.status_code`) find and count failures while investigating; `exception.message` is not indexed and is read after finding the line. Logs are paid by volume: short lines and few indexed fields, not more lines.
 - **Spans** are not adopted yet: never put per-call timings or lists of calls in the wide event to make up for them. When adopted, the wide event carries `trace_id`, so a failed request's line leads to its trace.
 - **Metrics (Prometheus):** what a dashboard or alert watches is a metric, never a log query; never add a log field only to feed one.
 - **Business metrics** come from the `analytics` views, per tenant and month (`docs/decisions/010-platform-business-metrics.md`): never per person, and never counted from logs or Prometheus.
-- Field names follow the OpenTelemetry semantic conventions when one exists (`go.opentelemetry.io/otel/semconv`, used only in `libs/logger`), so log fields map to span attributes unchanged; otherwise a project name. Fields emitted before this convention (`method`, `path`, `query`, `status`, `auth_user_id`, `version`, ...) keep their names until OTel is adopted.
+- Field names follow the OpenTelemetry semantic conventions when one exists (`go.opentelemetry.io/otel/semconv`, used only in `libs/logger`), so log fields map to span attributes unchanged; otherwise a project name.
 
 ## Error codes locate the failure
 - Domain errors are `*errs.ApiError` declared in `libs/errs/<feature>_error.go` via `newErr(CODE, status)`. `errors.New` in `features/` fails the lint (forbidigo).
