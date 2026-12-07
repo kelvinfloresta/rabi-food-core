@@ -13,9 +13,19 @@ import (
 // includes the error text).
 func Recover(c *fiber.Ctx) (err error) {
 	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("panic: %v\n%s", r, debug.Stack())
+		r := recover()
+		if r == nil {
+			return
 		}
+
+		// A panic with an error keeps it in the chain, so its code and database cause still reach the log.
+		if cause, ok := r.(error); ok {
+			err = fmt.Errorf("panic: %w\n%s", cause, debug.Stack())
+
+			return
+		}
+
+		err = fmt.Errorf("panic: %v\n%s", r, debug.Stack())
 	}()
 
 	return c.Next()
