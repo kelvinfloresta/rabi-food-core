@@ -93,6 +93,21 @@ tasks:
       - go run gotest.tools/gotestsum@{{.GOTESTSUM_VERSION}} --format testname -- ./... {{.CLI_ARGS}}
     silent: false
 
+  # Runs one suite method or subtest, e.g.:
+  #   task test:one FEATURE=category RUN=Test_CategoryIntegration_Create/should_be_able_to_create
+  # The editor's run button cannot target a testify subtest: it filters by "(*TestSuite).Method", a name
+  # no test has, and go test answers "no tests to run". The real path is <TestFunc>/<Method>/<t.Run name>
+  # (spaces as underscores); the leading "/" matches any TestFunc.
+  test:one:
+    desc: "Run one integration test method or subtest (FEATURE=<feature> RUN=<Method>[/<subtest>])"
+    dir: api
+    env:
+      TZ: America/Sao_Paulo
+    requires:
+      vars: [FEATURE, RUN]
+    cmds:
+      - go test -count=1 -v -run '/{{.RUN}}' ./features/{{.FEATURE}}/usecases
+
   db:
     desc: "Start Postgres + GoTrue + Mailpit + pgAdmin for local development"
     dir: infra/api
