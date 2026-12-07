@@ -7,8 +7,7 @@ paths:
 # Database access
 
 ## Context
-- `context.Context` is the first parameter of every gateway method; pass `ctx` as is to every query, reads and writes.
-- Time limits are global, never per query: the request deadline (`middlewares.Deadline`) and the pool's `statement_timeout`, both from `config`. Never detach a query with `context.WithoutCancel`: it drops the deadline too. A canceled write leaves nothing half-done, since one statement or one transaction is atomic.
+- Time limits are global: the request deadline (`middlewares.Deadline`) and the pool's `statement_timeout`, both from `config`. A query that needs longer raises `statement_timeout` for itself (`SET LOCAL` in a transaction) and says why in a comment.
 
 ## Filters and patches
 - Filter struct fields never use pointers: the zero value means "no filter" (`""`, `time.Time{}`). Optional booleans use `filter.Bool` from `libs/database/filter`.

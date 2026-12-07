@@ -33,6 +33,7 @@ Comments carry the context of the code they sit on, for people and AI reading it
 ## Maintaining these files
 - This file loads in every session, whatever the subproject: keep here only what applies to the whole repository. What is specific to `api/`, `web/` or `infra/` goes in a rule under `.claude/rules/`, scoped with `paths:` to that subproject.
 - Only write what cannot be inferred by reading the code: intent, invariants, past mistakes, non-obvious constraints. Existing code is the reference for structure and naming.
+- Describe only how things are now. Nothing is live yet, so never explain how something used to be.
 - Add a rule when Claude makes the same mistake twice, not preemptively.
 - When a change makes a rule wrong, fix the rule in the same change. A stale rule is worse than no rule.
 - If something must always happen, make it a lint rule or test instead of prose: they run before every commit and in CI.
