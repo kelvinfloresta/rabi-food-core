@@ -241,3 +241,23 @@ func (t *TestSuite) Test_TenantIntegration_PatchMe() {
 			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
 	})
 }
+
+func (t *TestSuite) Test_TenantIntegration_BackofficePaginate() {
+	t.Run("should list the tenants for the backoffice", func() {
+		t.T().Skip("Not covered yet")
+	})
+
+	t.Run("should return 403 FORBIDDEN for a tenant owner", func() {
+		t.T().Skip("Not covered yet")
+	})
+}
+
+func (t *TestSuite) Test_TenantIntegration_BackofficeGetByID() {
+	t.Run("should return any tenant for the backoffice", func() {
+		t.T().Skip("Not covered yet")
+	})
+
+	t.Run("should return 404 TENANT_NOT_FOUND for an unknown id", func() {
+		t.T().Skip("Not covered yet")
+	})
+}

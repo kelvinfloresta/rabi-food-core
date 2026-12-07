@@ -314,3 +314,39 @@ func (t *TestSuite) Test_AuthIntegration_UserMe() {
 			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
 	})
 }
+
+func (t *TestSuite) Test_AuthIntegration_SignIn() {
+	t.Run("should return the token pair for valid credentials", func() {
+		t.T().Skip("Not covered yet: only exercised indirectly by fixtures.Auth.SignIn")
+	})
+
+	t.Run("should return 401 INVALID_CREDENTIALS for a wrong password", func() {
+		t.T().Skip("Not covered yet")
+	})
+}
+
+func (t *TestSuite) Test_AuthIntegration_Refresh() {
+	t.Run("should renew the sign-in token", func() {
+		t.T().Skip("Not covered yet")
+	})
+
+	t.Run("should return 401 INVALID_REFRESH_TOKEN for an unknown refresh token", func() {
+		t.T().Skip("Not covered yet")
+	})
+}
+
+func (t *TestSuite) Test_AuthIntegration_SignOut() {
+	t.Run("should revoke the session's refresh token", func() {
+		t.T().Skip("Not covered yet")
+	})
+}
+
+func (t *TestSuite) Test_AuthIntegration_OTP() {
+	t.Run("should sign in with a code sent by email", func() {
+		t.T().Skip("Not covered yet: needs a way to read the email GoTrue sends")
+	})
+
+	t.Run("should reject a wrong code", func() {
+		t.T().Skip("Not covered yet: needs a way to read the email GoTrue sends")
+	})
+}

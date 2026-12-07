@@ -283,6 +283,31 @@ func (t *TestSuite) Test_SubscriptionIntegration_Paginate() {
 		t.Require().Len(response.Data, 1)
 		t.Equal(subscriptionID, response.Data[0].ID)
 	})
+
+	// Without the scoped token an owner is a customer like any other, free to shop in other
+	// tenants through X-Tenant-ID: the route must not confine them to the tenant they own.
+	t.Run("should let an owner signed in as a customer see their own subscriptions in another tenant", func() {
+		ownTenant := fixtures.Tenant.Create(t.T(), nil)
+		fixtures.Subscription.UpsertConfig(t.T(), nil, fixtures.Auth.TenantOwnerAuth(t.T(), ownTenant.ID, ownTenant.UserID))
+		fixtures.Subscription.Create(t.T(), nil, fixtures.Auth.UserAuth(t.T(), ownTenant.ID, ""))
+		fixtures.Subscription.Create(t.T(), nil, fixtures.Auth.UserAuth(t.T(), ownTenant.ID, ownTenant.UserID))
+
+		otherTenant := fixtures.Tenant.Create(t.T(), nil)
+		fixtures.Subscription.UpsertConfig(t.T(), nil, fixtures.Auth.TenantOwnerAuth(t.T(), otherTenant.ID, otherTenant.UserID))
+		ownerAsCustomer := fixtures.Auth.UserAuth(t.T(), otherTenant.ID, ownTenant.UserID)
+		subscriptionID := fixtures.Subscription.Create(t.T(), nil, ownerAsCustomer)
+
+		response := new(g.PaginateOutput)
+		ownerAsCustomerClient := fixtures.HTTP.NewClient(t.T(), ownerAsCustomer)
+		ownerAsCustomerClient.GET(fixtures.Subscription.URI).
+			WithQueryObject(map[string]any{"Page": 0, "PageSize": 10}).
+			Expect().
+			Status(http.StatusOK).
+			JSON().Decode(&response)
+
+		t.Require().Len(response.Data, 1)
+		t.Equal(subscriptionID, response.Data[0].ID)
+	})
 }
 
 func (t *TestSuite) Test_SubscriptionIntegration_UpsertConfig() {
