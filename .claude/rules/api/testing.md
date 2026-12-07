@@ -6,26 +6,30 @@ paths:
 
 # API tests
 
-## Structure
-- Integration tests live in `features/<feature>/usecases/integration_test.go` as a testify suite. Copy the suite skeleton and request style from an existing one (e.g. `features/order/usecases/integration_test.go`); reuse `fixtures/` helpers (`fixtures.Tenant`, `fixtures.Auth`, `fixtures.Order`, ...) before writing new ones.
-- A fixture exposes every input its request accepts (body, query, filters) as a parameter, before `auth`, even when no current test uses it — it is the extension point for future tests. Never remove such a parameter because every caller passes `nil`.
-- Body inputs are pointers; for fixtures that create or configure something, a `nil` input means "valid defaults".
-- Write every case inside `t.Run`: `fixtures.CleanDatabase` runs in `SetupSubTest`, so only subtests start from an empty database.
-- Each package starts its own Postgres + GoTrue with testcontainers (`fixtures/environment.go`) and only then builds the DI. Database, GoTrue, `AUTH_SECRET` and the API port are set there, never read from `.env`. Keep the container images in sync with `infra/api/docker-compose.db.yaml`.
+## Which kind
+- **Integration** (`features/<feature>/usecases/integration_test.go`, a testify suite): every endpoint, through HTTP and a real database. They are the spec for business rules.
+- **Unit**: pure logic with many combinations (a calculation, a pricing or date rule), tested exhaustively without HTTP or a database, e.g. `features/subscription/usecases/build_subscription_pricing_test.go`. The endpoint that uses it still gets its integration test.
 
-## Cases to cover for an endpoint
-- Happy path, asserting the persisted result (read it back), not only the status.
-- Management routes (owner/staff): another tenant's resource → **404**, never 403, so existence is not revealed; list endpoints must simply not return it.
-- Customer routes: test that data is scoped to the header's tenant, not that access is denied, and that a user sending another tenant's `X-Tenant-ID` sees only their own data (`fixtures.Auth.UserAuth(t, tenantID, "")` signs up a user with no membership).
-- Owner/staff tokens in fixtures are signed directly (`fixtures.Auth.TenantOwnerAuth`), so the membership check needs its own auth tests: covered for `/auth/tenant/switch` (`Test_AuthIntegration_SwitchTenant`), not yet for `refresh-scoped`.
-- Insufficient role (e.g. customer on a management route) → 403 `FORBIDDEN`.
-- Token failures are covered once for all protected routes in `Test_AuthIntegration_ProtectedRouteToken`; do not repeat per endpoint.
-- Missing required fields → 400 with code `VALIDATION_ERROR`.
+## Integration tests
+- Copy the suite and request style from `features/order/usecases/integration_test.go`; reuse `fixtures/` before writing new helpers.
+- Write every case inside `t.Run`: the database is cleaned only before subtests (`SetupSubTest`).
+- Each package starts its own Postgres and GoTrue (`fixtures/environment.go`); configuration is set there, never read from `.env`.
+
+## Fixtures
+- A fixture takes every input its request accepts (body, query, filters) as a parameter, before `auth`. Keep a parameter even when every caller passes `nil`: it is where the next test plugs in.
+- Inputs are pointers; `nil` means valid defaults.
+
+## Cases per endpoint
+- Happy path: read the persisted result back, not only the status.
+- Management route, another tenant's resource → 404, never 403, so its existence stays hidden; lists just omit it.
+- Customer route: data is scoped to the `X-Tenant-ID` tenant, also for a user with no membership (`fixtures.Auth.UserAuth(t, tenantID, "")`).
+- Insufficient role → 403 `FORBIDDEN`.
+- Missing required field → 400 `VALIDATION_ERROR`; malformed body → 400 `INVALID_BODY`.
 - Missing resource → 404.
-- Domain conflicts (duplicates, state transitions) → assert the domain error code (`errs.ErrX.Code`), not only the HTTP status.
-- Malformed JSON body → 400 with code `INVALID_BODY` (`errs.ErrInvalidBody.Code`).
+- Domain conflict (duplicate, state transition) → the domain code (`errs.ErrX.Code`), not only the status.
+- Token failures are covered once, in `Test_AuthIntegration_ProtectedRouteToken`; not per endpoint.
+- Fixtures sign owner/staff tokens directly, so membership is tested only in auth: `/auth/tenant/switch` is covered, `refresh-scoped` is not yet.
 
 ## Time
 - Compare instants with `.Equal()`, never `==`.
-- `task test` and CI run with `TZ=America/Sao_Paulo` on purpose, so any dependency on the server timezone fails. A plain `go test` uses your machine's timezone — run `TZ=America/Sao_Paulo go test ./features/<feature>/...` to reproduce CI for one package.
-- The order test "should return timestamps in UTC regardless of the server timezone" guards the pgx codec in `PgxAdapter`.
+- `task test` and CI run with `TZ=America/Sao_Paulo`, so a dependency on the server timezone fails. For one package: `TZ=America/Sao_Paulo go test ./features/<feature>/...`.

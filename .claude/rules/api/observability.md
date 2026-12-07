@@ -8,31 +8,31 @@ paths:
 Why: `docs/decisions/009-observability-signals.md`.
 
 ## Signals and their jobs
-Each signal answers a different question; do not make one do another's job.
-- **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. Only Loki labels are indexed (`service`, `env`, `level`), so only they need few distinct values. Every other field stays in the JSON line, is parsed at query time and may have many values: `error.type` and `event` find and count failures, entity IDs find the request a person reported. Logs are paid by volume: one line per request, not more lines.
-- **Spans** are not adopted yet: never put per-call timings or lists of calls in the wide event to make up for them. When adopted, the wide event carries `trace_id`, so a failed request's line leads to its trace.
-- **Metrics (Prometheus):** what a dashboard or alert watches is a metric, never a log query; never add a log field only to feed one.
-- **Business metrics** come from the `analytics` views, per tenant and month (`docs/decisions/010-platform-business-metrics.md`): never per person, and never counted from logs or Prometheus.
-- Field names follow the OpenTelemetry semantic conventions when one exists (`go.opentelemetry.io/otel/semconv`, used only in `libs/logger`), so log fields map to span attributes unchanged; otherwise a project name.
+Each signal answers its own question; never make one do another's job.
+- **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. Logs are paid by volume: one line per request, never more lines. Only Loki labels (`service`, `env`, `level`) are indexed and need few values; every other field is parsed at query time and may have many (entity IDs find the request a person reported).
+- **Spans** are not adopted: never put per-call timings or call lists in the wide event instead.
+- **Metrics (Prometheus):** whatever a dashboard or alert watches. Never add a log field only to feed one.
+- **Business metrics** come from the `analytics` views, per tenant and month (decision 010): never per person, never from logs or Prometheus.
+- Field names follow the OpenTelemetry semantic conventions when one exists (`semconv`, used only in `libs/logger`); otherwise a project name.
 
 ## Error codes locate the failure
-- Domain errors are `*errs.ApiError` declared in `libs/errs/<feature>_error.go` via `newErr(CODE, status)`. `errors.New` in `features/` fails the lint (forbidigo).
-- The code is assigned once, where the failure is first detected: a gateway wrapping a database or HTTP error, or a use case rejecting a business rule or an unusable response. Wrap the cause as `fmt.Errorf("%w: %w", errs.ErrX, err)`, ApiError first: the first ApiError in the chain is the response code and the `error.type` log field. Never return `errs.ErrX` in place of `err` (the log loses the cause).
-- Above that point the error goes up with its code untouched. A caller, including a use case calling another, adds context only as text: `fmt.Errorf("create order: %w", err)`. Wrapping it with the caller's own code hides where it failed and can change the response (a 404 becomes a 500). The exception is a caller whose code tells the client to act differently (`SIGNUP_SIGNIN_FAILED`: the account exists, sign in instead): it goes first with `%w: %w`, so the inner code stays in the chain and in `exception.message`.
-- Every failure point gets its own code, internal ones included (500, e.g. `SUBSCRIPTION_STATE_VERIFICATION_FAILED`), because with `%w: %w` the code is the only pointer to the failing line. When several points of one operation share a code (e.g. begin, insert and commit of one write) and the cause's own text does not tell them apart, add a few words of context: `fmt.Errorf("%w: insert tenant: %w", errs.ErrX, err)`.
-- `INTERNAL_ERROR` is only the fallback for errors nobody anticipated — never wrap `errs.ErrInternal` on purpose. In the log it means a failure point without a code.
-- Always `%w`, never `%v`: the chain is how the code and the original error reach the error handler and the log. Our codes are read from the chain by type (`errors.Is`, `errors.As`, `errors.AsType`), never parsed from the error text.
-- Known violation, to fix when touching it: `STRIPE_SERVICE_FAILURE` is shared by every Stripe operation.
+- Domain errors are `*errs.ApiError` declared in `libs/errs/<feature>_error.go` with `newErr(CODE, status)`; `errors.New` in `features/` fails the lint.
+- The code is assigned once, where the failure is detected (a gateway wrapping a database or HTTP error, a use case rejecting a rule): `fmt.Errorf("%w: %w", errs.ErrX, err)`, code first. The first code in the chain is the response code and `error.type`. Never return `errs.ErrX` instead of wrapping `err`: the log loses the cause.
+- Above that point, callers add context only as text: `fmt.Errorf("create order: %w", err)`. Wrapping with the caller's own code hides the failure point and can turn a 404 into a 500. Exception: a code that tells the client to act differently (`SIGNUP_SIGNIN_FAILED`: the account exists, sign in instead) goes first with `%w: %w`.
+- Every failure point has its own code, internal ones included (e.g. `SUBSCRIPTION_STATE_VERIFICATION_FAILED`): the code is what points to the failing line. When steps of one operation share a code (begin, insert, commit) and the cause does not tell them apart, add a few words: `fmt.Errorf("%w: insert tenant: %w", errs.ErrX, err)`.
+- `INTERNAL_ERROR` is only the fallback for unanticipated errors: never wrap `errs.ErrInternal` on purpose.
+- Always `%w`, never `%v`, and read codes by type (`errors.Is`, `errors.As`, `errors.AsType`), never from the error text.
+- Known violation, fix when touching it: `STRIPE_SERVICE_FAILURE` is shared by every Stripe operation.
 
 ## The cause is read at the top
-- The wide event reads the cause from the error chain when it closes, so gateways only wrap the error with their code. A database error sets `db.system.name` and, when Postgres answered, `db.response.status_code` (the SQLSTATE: `23505` duplicate, `40P01` deadlock, `57014` timeout). Never log the driver's detail message: it holds row values.
-- Not detected, by design: `Scan` conversion errors (the gateway's code still locates them) and `context.DeadlineExceeded` (not specific to the database).
+- When the wide event closes, it reads the cause from the chain: a database error sets `db.system.name` and the SQLSTATE in `db.response.status_code` (`23505` duplicate, `40P01` deadlock, `57014` timeout). Gateways only wrap. Never log the driver's detail message: it holds row values.
+- Not detected, by design: `Scan` conversion errors (the gateway's code locates them) and `context.DeadlineExceeded`.
 
 ## Wide event
-- A panic becomes the request's error (`middlewares.Recover`, inside `Logging`): its line carries the stack, and the client gets only `INTERNAL_ERROR`.
-- Do not log a separate line where an error happens and then return it: the middleware logs every returned error once, on the request line. Exception: the health check runs before the request middlewares, so it has no wide event and logs its failures on lines of its own.
-- Each use case writes the fields of its own domain (`SetProductID`, `TrackOrderPayment`), whoever called it. The caller records nothing about the call: `event` is the flow, `error.type` the failure point.
-- Set a field as soon as its value is known, before anything that can fail (input IDs at the start of the use case): a failed request's line must still say what it was working on. Values that only exist after a step (a created ID) are set right after it.
-- New `WideEvent` fields are cleared in `reset()` (events are pooled: a missed field leaks into the next request's line) and covered by a test that reads the emitted line (`fixtures.Logger`).
-- Entity fields hold one value, and the last write wins. Never set them inside a loop over items: record a count, and put the failing item's ID in the error (`FullCode`, e.g. `errs.ProductNotFound(ids...)`).
-- Record in the wide event only failures that do not reach the response (handled, retried, degraded): they leave no trace in the error chain.
+- Never log a line where an error happens and then return it: the middleware logs every returned error once, on the request line. Exception: the health check runs before the middlewares and logs its own failures.
+- A panic becomes the request's error (`middlewares.Recover`, inside `Logging`): the line carries the stack, the client gets only `INTERNAL_ERROR`.
+- Each use case writes the fields of its own domain (`SetProductID`, `TrackOrderPayment`), whoever calls it; the caller records nothing about the call.
+- Set a field as soon as its value is known, before anything that can fail (input IDs at the start of the use case), so a failed line still says what it was working on.
+- New fields are cleared in `reset()` (events are pooled, a missed field leaks into the next request) and covered by a test reading the emitted line (`fixtures.Logger`).
+- Entity fields hold one value, last write wins: never set them in a loop; record a count and put the failing item's ID in the error (e.g. `errs.ProductNotFound(ids...)`).
+- Record in the wide event only failures that never reach the response (handled, retried, degraded).
