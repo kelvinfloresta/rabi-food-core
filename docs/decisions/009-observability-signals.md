@@ -19,6 +19,12 @@ Na prática:
 - **Spans (traces):** o caminho e o tempo de uma requisição — qual serviço chamou qual, qual consulta ou chamada externa rodou e quanto demorou. Não adotados enquanto a API for um serviço só (veja "Quando adotar traces"). Tempos por chamada e listas de chamadas não entram no log.
 - **Métricas (Prometheus):** contagens e taxas para painéis e alertas. Alertas olham métricas, não consultas de log.
 
+## Volume e amostragem
+- Hoje, 100% das linhas vão para o Grafana Cloud: o volume cabe no plano gratuito e custa pouco perto da receita.
+- Quando o volume crescer a ponto de pesar, a amostragem fica no Alloy, não na API: todos os erros e requests lentos, e só uma parte dos normais (por exemplo, 5%). A API continua escrevendo todas as linhas.
+- Os campos da linha crescem conforme as investigações pedem: depois de um incidente, acrescentar o campo que fez falta.
+- Uma linha só é escrita no fim do request. Se o processo morrer de repente (OOM kill, container derrubado), as linhas dos requests em andamento se perdem; a pista vem da AWS (motivo da saída do container) e da métrica de memória, que um alerta de saturação deve acompanhar.
+
 ## Consequências
 Fica mais fácil:
 - Encontrar e contar falhas por um único campo (`error.type`) e saber quando a causa é o banco, sem busca textual.
