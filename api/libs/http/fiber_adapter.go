@@ -82,6 +82,7 @@ func New(
 		// 500 for every error that is not a *fiber.Error.
 		Use(middlewares.RespondError).
 		Use(middlewares.Logging()).
+		Use(middlewares.Recover).
 		Use(middlewares.Deadline(config.RequestTimeout))
 
 	if !config.Env.IsProduction() {

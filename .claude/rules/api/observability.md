@@ -9,7 +9,7 @@ Why: `docs/decisions/009-observability-signals.md`.
 
 ## Signals and their jobs
 Each signal answers a different question; do not make one do another's job.
-- **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. A few indexed fields with few distinct values (`event`, `http.response.status_code`, `error.type`, `db.response.status_code`) find and count failures while investigating; `exception.message` is not indexed and is read after finding the line. Logs are paid by volume: short lines and few indexed fields, not more lines.
+- **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. Only Loki labels are indexed (`service`, `env`, `level`), so only they need few distinct values. Every other field stays in the JSON line, is parsed at query time and may have many values: `error.type` and `event` find and count failures, entity IDs find the request a person reported. Logs are paid by volume: one line per request, not more lines.
 - **Spans** are not adopted yet: never put per-call timings or lists of calls in the wide event to make up for them. When adopted, the wide event carries `trace_id`, so a failed request's line leads to its trace.
 - **Metrics (Prometheus):** what a dashboard or alert watches is a metric, never a log query; never add a log field only to feed one.
 - **Business metrics** come from the `analytics` views, per tenant and month (`docs/decisions/010-platform-business-metrics.md`): never per person, and never counted from logs or Prometheus.
@@ -29,10 +29,10 @@ Each signal answers a different question; do not make one do another's job.
 - Not detected, by design: `Scan` conversion errors (the gateway's code still locates them) and `context.DeadlineExceeded` (not specific to the database).
 
 ## Wide event
+- A panic becomes the request's error (`middlewares.Recover`, inside `Logging`): its line carries the stack, and the client gets only `INTERNAL_ERROR`.
 - Do not log a separate line where an error happens and then return it: the middleware logs every returned error once, on the request line. Exception: the health check runs before the request middlewares, so it has no wide event and logs its failures on lines of its own.
 - Each use case writes the fields of its own domain (`SetProductID`, `TrackOrderPayment`), whoever called it. The caller records nothing about the call: `event` is the flow, `error.type` the failure point.
 - Set a field as soon as its value is known, before anything that can fail (input IDs at the start of the use case): a failed request's line must still say what it was working on. Values that only exist after a step (a created ID) are set right after it.
 - New `WideEvent` fields are cleared in `reset()` (events are pooled: a missed field leaks into the next request's line) and covered by a test that reads the emitted line (`fixtures.Logger`).
 - Entity fields hold one value, and the last write wins. Never set them inside a loop over items: record a count, and put the failing item's ID in the error (`FullCode`, e.g. `errs.ProductNotFound(ids...)`).
 - Record in the wide event only failures that do not reach the response (handled, retried, degraded): they leave no trace in the error chain.
-- A field meant to be filtered or counted has few distinct values (codes, statuses, kinds). IDs only for the request's own entities.
