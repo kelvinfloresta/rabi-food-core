@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
 	"github.com/Rabi-IT/rabi-food-core/features/category/gateway"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 	"github.com/Rabi-IT/rabi-food-core/libs/validator"
 
@@ -23,10 +25,13 @@ import (
 // @Failure 500 {string} string "Internal server error"
 // @Router /category/ [post].
 func (c *CategoryController) Create(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "create-category"
+
 	data := gateway.CreateInput{}
 	err := ctx.BodyParser(&data)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
 	err = validator.V.Struct(data)
@@ -34,9 +39,7 @@ func (c *CategoryController) Create(ctx *fiber.Ctx) error {
 		return err
 	}
 
-	uctx := ctx.UserContext()
 	data.TenantID = app_context.GetSession(uctx).TenantID
-	logger.GetWideEvent(uctx).Event = "create-category"
 	id, err := c.usecase.Create(uctx, data)
 
 	if err != nil {

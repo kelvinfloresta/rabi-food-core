@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	gateway "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 	"github.com/Rabi-IT/rabi-food-core/libs/validator"
@@ -23,10 +25,13 @@ import (
 // @Failure 500 {string} string "Internal server error"
 // @Router /subscription/config [put].
 func (c *SubscriptionController) UpsertConfig(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "upsert-subscription-config"
+
 	data := gateway.UpsertConfigInput{}
 	err := ctx.BodyParser(&data)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
 	err = validator.V.Struct(data)
@@ -34,11 +39,9 @@ func (c *SubscriptionController) UpsertConfig(ctx *fiber.Ctx) error {
 		return err
 	}
 
-	uctx := ctx.UserContext()
 	// Management route: the tenant comes from the scoped token, never from the X-Tenant-ID header.
 	data.TenantID = app_context.GetSession(uctx).TenantID
 
-	logger.GetWideEvent(uctx).Event = "upsert-subscription-config"
 	err = c.usecase.UpsertConfig(uctx, data)
 	if err != nil {
 		return err

@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/features/tenant/usecases"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/http/parser"
 	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 
@@ -24,6 +26,9 @@ import (
 // @Failure 500 {string} string "Internal server error"
 // @Router /tenant/{id} [patch].
 func (c *TenantController) Patch(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "patch-tenant"
+
 	id := ctx.Params("id")
 	filter := usecases.PatchFilter{
 		ID: id,
@@ -32,11 +37,9 @@ func (c *TenantController) Patch(ctx *fiber.Ctx) error {
 	data := usecases.PatchValues{}
 	err := parser.ParseBody(ctx, &data)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
-	uctx := ctx.UserContext()
-	logger.GetWideEvent(uctx).Event = "patch-tenant"
 	updated, err := c.usecase.Patch(uctx, filter, data)
 
 	if err != nil {

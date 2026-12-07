@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
 	"github.com/Rabi-IT/rabi-food-core/features/subscription/usecases"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 	"github.com/Rabi-IT/rabi-food-core/libs/validator"
 
@@ -12,10 +14,13 @@ import (
 )
 
 func (c *SubscriptionController) Create(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "create-subscription"
+
 	data := usecases.CreateInput{}
 	err := ctx.BodyParser(&data)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
 	err = validator.V.Struct(data)
@@ -23,12 +28,10 @@ func (c *SubscriptionController) Create(ctx *fiber.Ctx) error {
 		return err
 	}
 
-	uctx := ctx.UserContext()
 	session := app_context.GetSession(uctx)
 	data.TenantID = ctx.Get("X-Tenant-ID")
 	data.UserID = session.UserID
 
-	logger.GetWideEvent(uctx).Event = "create-subscription"
 	ids, err := c.usecase.Create(uctx, data)
 	if err != nil {
 		return err

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
@@ -25,15 +26,17 @@ import (
 // @Failure 500 {string} string "Internal server error"
 // @Router /order/{id} [delete].
 func (c *OrderController) Delete(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "delete-order"
+
 	filter := gateway.DeleteFilter{}
 
 	// TODO: verificar se é redundante e remover de outros locais também
 	err := parser.ParseBody(ctx, &filter)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
-	uctx := ctx.UserContext()
 	session := app_context.GetSession(uctx)
 
 	filter.ID = ctx.Params("id")
@@ -44,7 +47,6 @@ func (c *OrderController) Delete(ctx *fiber.Ctx) error {
 	} else {
 		return errs.ErrForbidden
 	}
-	logger.GetWideEvent(uctx).Event = "delete-order"
 	deleted, err := c.usecase.Delete(uctx, filter)
 
 	if err != nil {

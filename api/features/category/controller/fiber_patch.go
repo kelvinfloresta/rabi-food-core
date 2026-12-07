@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
 	"github.com/Rabi-IT/rabi-food-core/features/category/gateway"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	parser "github.com/Rabi-IT/rabi-food-core/libs/http/parser"
 	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 	"github.com/Rabi-IT/rabi-food-core/libs/validator"
@@ -27,6 +29,7 @@ import (
 // @Router /category/{id} [patch].
 func (c *CategoryController) Patch(ctx *fiber.Ctx) error {
 	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "patch-category"
 	filter := gateway.PatchFilter{
 		ID:       ctx.Params("id"),
 		TenantID: app_context.GetSession(uctx).TenantID,
@@ -35,7 +38,7 @@ func (c *CategoryController) Patch(ctx *fiber.Ctx) error {
 	data := gateway.PatchValues{}
 	err := parser.ParseBody(ctx, &data)
 	if err != nil {
-		return ctx.JSON(err)
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
 	err = validator.V.Struct(data)
@@ -43,7 +46,6 @@ func (c *CategoryController) Patch(ctx *fiber.Ctx) error {
 		return err
 	}
 
-	logger.GetWideEvent(uctx).Event = "patch-category"
 	updated, err := c.usecase.Patch(uctx, filter, data)
 
 	if err != nil {
