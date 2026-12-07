@@ -21,7 +21,7 @@ import (
 // @Produce text/plain
 // @Param order body usecases.CreateInput true "Order data"
 // @Success 201 {string} string "Created order ID"
-// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors"
+// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors (VALIDATION_ERROR) or malformed body (INVALID_BODY)"
 // @Failure 500 {string} string "Internal server error"
 // @Router /order/ [post].
 func (c *OrderController) Create(ctx *fiber.Ctx) error {

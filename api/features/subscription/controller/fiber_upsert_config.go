@@ -21,7 +21,7 @@ import (
 // @Produce text/plain
 // @Param config body gateway.UpsertConfigInput true "Subscription config"
 // @Success 200 {string} string "Updated"
-// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors"
+// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors (VALIDATION_ERROR) or malformed body (INVALID_BODY)"
 // @Failure 500 {string} string "Internal server error"
 // @Router /subscription/config [put].
 func (c *SubscriptionController) UpsertConfig(ctx *fiber.Ctx) error {

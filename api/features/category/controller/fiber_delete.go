@@ -22,6 +22,7 @@ import (
 // @Param id path string true "Category ID"
 // @Param category body gateway.DeleteFilter false "Optional delete filter data"
 // @Success 204 {string} string "No content"
+// @Failure 400 {object} errs.ApiError "Malformed body (INVALID_BODY)"
 // @Failure 404 {string} string "Not found"
 // @Failure 500 {string} string "Internal server error"
 // @Router /category/{id} [delete].

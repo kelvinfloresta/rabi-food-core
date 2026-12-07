@@ -21,7 +21,7 @@ import (
 // @Param id path string true "Tenant ID"
 // @Param tenant body usecases.PatchValues true "Tenant patch data"
 // @Success 200 {string} string "Updated"
-// @Failure 400 {string} string "Bad request"
+// @Failure 400 {object} errs.ApiError "Malformed body (INVALID_BODY)"
 // @Failure 404 {string} string "Not found"
 // @Failure 500 {string} string "Internal server error"
 // @Router /tenant/{id} [patch].

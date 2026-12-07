@@ -22,7 +22,7 @@ import (
 // @Param id path string true "Order ID"
 // @Param payment body usecases.ConfirmPaymentInput true "Payment confirmation data"
 // @Success 200 {string} string "Payment confirmed"
-// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors"
+// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors (VALIDATION_ERROR) or malformed body (INVALID_BODY)"
 // @Failure 404 {string} string "Not found"
 // @Failure 409 {object} errs.ApiError "Conflict"
 // @Failure 500 {string} string "Internal server error"

@@ -21,7 +21,7 @@ import (
 // @Produce text/plain
 // @Param category body gateway.CreateInput true "Category data"
 // @Success 201 {string} string "Created category ID"
-// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors"
+// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors (VALIDATION_ERROR) or malformed body (INVALID_BODY)"
 // @Failure 500 {string} string "Internal server error"
 // @Router /category/ [post].
 func (c *CategoryController) Create(ctx *fiber.Ctx) error {

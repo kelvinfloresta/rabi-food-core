@@ -23,7 +23,7 @@ import (
 // @Param id path string true "Category ID"
 // @Param category body gateway.PatchValues true "Category patch data"
 // @Success 200 {string} string "Updated"
-// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors"
+// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors (VALIDATION_ERROR) or malformed body (INVALID_BODY)"
 // @Failure 404 {string} string "Not found"
 // @Failure 500 {string} string "Internal server error"
 // @Router /category/{id} [patch].
