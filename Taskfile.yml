@@ -50,9 +50,6 @@ tasks:
   lint:
     desc: "Run linters using golangci-lint with auto-fix"
     dir: api
-    env:
-      GOROOT: /home/kelvin/go
-      GOPATH: /home/kelvin/workspace
     cmds:
       - golangci-lint run --fix --timeout 5m
     silent: false
