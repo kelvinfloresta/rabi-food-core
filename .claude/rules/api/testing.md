@@ -32,4 +32,4 @@ paths:
 
 ## Time
 - Compare instants with `.Equal()`, never `==`.
-- Tests run in UTC. A timezone-dependent rule receives its zone explicitly, and its test uses a non-UTC one.
+- Tests run in UTC on any machine (`fixtures/environment.go` sets `time.Local`). A timezone-dependent rule receives its zone explicitly, and its test uses a non-UTC one.

@@ -159,6 +159,10 @@ func runMigrations(db *sql.DB) error {
 // configure points the application config at the containers. It must run before the DI
 // container is built, because the adapters capture config values when they are created.
 func configure(ctx context.Context, env *environment) error {
+	// Tests run in UTC on every machine, like the servers, whatever the developer's timezone; a rule that
+	// depends on a timezone receives it explicitly. Production code never changes time.Local.
+	time.Local = time.UTC
+
 	pgHost, err := env.postgres.Host(ctx)
 	if err != nil {
 		return fmt.Errorf("postgres host: %w", err)
