@@ -32,4 +32,4 @@ paths:
 
 ## Time
 - Compare instants with `.Equal()`, never `==`.
-- `task test` and CI run with `TZ=America/Sao_Paulo`, so a dependency on the server timezone fails. For one package: `TZ=America/Sao_Paulo go test ./features/<feature>/...`.
+- Tests run in UTC. A timezone-dependent rule receives its zone explicitly, and its test uses a non-UTC one.

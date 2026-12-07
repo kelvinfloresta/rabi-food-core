@@ -276,10 +276,14 @@ func (t *TestSuite) Test_OrderIntegration_GetByID() {
 		t.Equal("Notes", found.Notes)
 	})
 
-	// Guards the timestamptz codec registered in PgxAdapter: without it pgx scans into time.Local
-	// and the API serializes the server offset (e.g. -03:00) instead of Z. CI runs with a non-UTC
-	// TZ so this fails if the codec stops being applied.
+	// Guards the timestamptz codec registered in PgxAdapter: without it pgx scans into time.Local and the
+	// API serializes the server offset (e.g. -03:00) instead of Z. The API runs in this process, so the
+	// test switches time.Local to a non-UTC zone while it runs.
 	t.Run("should return timestamps in UTC regardless of the server timezone", func() {
+		local := time.Local
+		time.Local = time.FixedZone("UTC-3", -3*60*60)
+		defer func() { time.Local = local }()
+
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
