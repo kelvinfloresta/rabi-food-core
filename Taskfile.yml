@@ -93,18 +93,19 @@ tasks:
       - go run gotest.tools/gotestsum@{{.GOTESTSUM_VERSION}} --format testname -- ./... {{.CLI_ARGS}}
     silent: false
 
-  # Runs one subtest, which the editor's run button cannot target in a testify suite: it filters by
-  # "(*TestSuite).Method/...", a name no test has, so go test answers "no tests to run".
-  #   task test:subtest FEATURE=category RUN=Test_CategoryIntegration_Create/should_be_able_to_create
+  # Runs a subtest by the name written in t.Run, which the editor's run button cannot target in a testify
+  # suite: it filters by "(*TestSuite).Method/...", a name no test has, so go test answers "no tests to run".
+  # A name repeated in other methods of the feature runs there too.
+  #   task test:subtest FEATURE=category NAME="should be able to create"
   test:subtest:
-    desc: "Run one integration subtest (FEATURE=<feature> RUN=<Method>/<subtest, spaces as _>)"
+    desc: "Run an integration subtest by name (FEATURE=<feature> NAME=\"<t.Run name>\")"
     dir: api
     env:
       TZ: America/Sao_Paulo
     requires:
-      vars: [FEATURE, RUN]
+      vars: [FEATURE, NAME]
     cmds:
-      - go test -count=1 -v -run '/{{.RUN}}' ./features/{{.FEATURE}}/usecases
+      - go test -count=1 -v -run '//^{{.NAME | replace " " "_" | regexQuoteMeta}}$' ./features/{{.FEATURE}}/usecases
 
   db:
     desc: "Start Postgres + GoTrue + Mailpit + pgAdmin for local development"
