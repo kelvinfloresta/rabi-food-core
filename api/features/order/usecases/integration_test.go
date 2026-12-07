@@ -15,7 +15,6 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/libs/database"
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 )
@@ -66,10 +65,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 			},
 		}
 
-		orderID := httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		orderID := customerClient.POST(fixtures.Order.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusCreated).
@@ -102,10 +99,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 			},
 		}
 
-		orderID := httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		orderID := customerClient.POST(fixtures.Order.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusCreated).
@@ -142,10 +137,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 		}
 
 		expectedError := errs.ProductNotFound(nonExistingProductID)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Order.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusNotFound).
@@ -171,10 +164,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 		}
 
 		expectedError := errs.ProductNotFound(nonExistingProductID)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Order.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusNotFound).
@@ -198,10 +189,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 			},
 		}
 
-		orderID := httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		orderID := customerClient.POST(fixtures.Order.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusCreated).
@@ -235,10 +224,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 		}
 
 		execpectedError := errs.ProductNotFound(productID)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Order.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusNotFound).
@@ -251,9 +238,8 @@ func (t *TestSuite) Test_OrderIntegration_Create() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Order.URI).
 			WithHeader("Content-Type", "application/json").
 			WithText("{not json").
 			Expect().
@@ -301,10 +287,8 @@ func (t *TestSuite) Test_OrderIntegration_GetByID() {
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 		_ = fixtures.Order.Create(t.T(), nil, tenantAuth)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.URI+uuid.New().String()).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Order.URI + uuid.New().String()).
 			Expect().
 			Status(http.StatusNotFound).
 			Body().NotEmpty()
@@ -318,10 +302,8 @@ func (t *TestSuite) Test_OrderIntegration_GetByID() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.URI+anotherOrderID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Order.URI + anotherOrderID).
 			Expect().
 			Status(http.StatusNotFound).
 			Body().NotEmpty()
@@ -339,10 +321,8 @@ func (t *TestSuite) Test_OrderIntegration_Paginate() {
 		}
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Order.URI).
 			WithQueryObject(database.PaginateInput{
 				Page:     0,
 				PageSize: 10,
@@ -372,10 +352,8 @@ func (t *TestSuite) Test_OrderIntegration_Paginate() {
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Order.URI).
 			WithQueryObject(database.PaginateInput{
 				Page:     0,
 				PageSize: 10,
@@ -584,9 +562,8 @@ func (t *TestSuite) Test_OrderIntegration_BackofficePaginate() {
 		backofficeToken := fixtures.Auth.BackofficeToken(t.T(), tenant1.UserID)
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.BackofficeURI).
-			WithHeader("Authorization", "Bearer "+backofficeToken).
+		backofficeClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: backofficeToken})
+		backofficeClient.GET(fixtures.Order.BackofficeURI).
 			WithQueryObject(database.PaginateInput{Page: 0, PageSize: 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -611,9 +588,8 @@ func (t *TestSuite) Test_OrderIntegration_BackofficePaginate() {
 		backofficeToken := fixtures.Auth.BackofficeToken(t.T(), tenant1.UserID)
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.BackofficeURI).
-			WithHeader("Authorization", "Bearer "+backofficeToken).
+		backofficeClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: backofficeToken})
+		backofficeClient.GET(fixtures.Order.BackofficeURI).
 			WithQueryObject(map[string]any{
 				"Page":     0,
 				"PageSize": 10,
@@ -634,17 +610,12 @@ func (t *TestSuite) Test_OrderIntegration_Delete() {
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 		orderID := fixtures.Order.Create(t.T(), nil, tenantAuth)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Order.URI+orderID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.DELETE(fixtures.Order.URI + orderID).
 			Expect().
 			Status(http.StatusNoContent)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Order.URI+orderID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient.GET(fixtures.Order.URI + orderID).
 			Expect().
 			Status(http.StatusNotFound)
 	})
@@ -657,10 +628,8 @@ func (t *TestSuite) Test_OrderIntegration_Delete() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Order.URI+anotherOrderID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.DELETE(fixtures.Order.URI + anotherOrderID).
 			Expect().
 			Status(http.StatusNotFound).
 			Body().NotEmpty()

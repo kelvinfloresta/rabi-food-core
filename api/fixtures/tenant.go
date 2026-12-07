@@ -6,7 +6,6 @@ import (
 
 	g "github.com/Rabi-IT/rabi-food-core/features/tenant/gateway"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -56,9 +55,8 @@ func (tenantFixture) Create(t *testing.T, input *TenantCreateInput) *TenantCreat
 
 	token := Auth.UserToken(t, userID)
 
-	tenantID := httpexpect.Default(t, ApiURL).
-		Request(http.MethodPost, "/tenant").
-		WithHeader("Authorization", "Bearer "+token).
+	tenantID := HTTP.NewClient(t, RequestContext{Token: token}).
+		POST("/tenant").
 		WithJSON(map[string]string{"name": body.Name}).
 		Expect().Status(http.StatusCreated).
 		Body().Raw()
@@ -71,9 +69,8 @@ func (tenantFixture) Create(t *testing.T, input *TenantCreateInput) *TenantCreat
 func (tenantFixture) EnrollCustomer(t *testing.T, tenantID, token string) {
 	t.Helper()
 
-	httpexpect.Default(t, ApiURL).
-		Request(http.MethodPost, Tenant.URI+tenantID+"/enroll-customers").
-		WithHeader("Authorization", "Bearer "+token).
+	HTTP.NewClient(t, RequestContext{Token: token}).
+		POST(Tenant.URI + tenantID + "/enroll-customers").
 		Expect().Status(http.StatusNoContent)
 }
 
@@ -82,9 +79,8 @@ func (tenantFixture) GetMe(t *testing.T, token string) g.GetByIDOutput {
 
 	found := g.GetByIDOutput{}
 
-	obj := httpexpect.Default(t, ApiURL).
-		Request(http.MethodGet, Tenant.URI+"me").
-		WithHeader("Authorization", "Bearer "+token).
+	obj := HTTP.NewClient(t, RequestContext{Token: token}).
+		GET(Tenant.URI + "me").
 		Expect().Status(http.StatusOK)
 
 	response := obj.Raw()

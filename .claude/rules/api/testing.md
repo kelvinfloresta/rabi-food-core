@@ -14,6 +14,8 @@ paths:
 - Copy the suite and request style from `features/order/usecases/integration_test.go`; reuse `fixtures/` before writing new helpers.
 - Write every case inside `t.Run`: the database is cleaned only before subtests (`SetupSubTest`).
 - Each package starts its own Postgres and GoTrue (`fixtures/environment.go`); configuration is set there, never read from `.env`.
+- Requests go through a client per user, `fixtures.HTTP.NewClient(t, auth)`, named after the role (`customerClient`, `ownerClient`, `visitorClient`); `DefaultClient` only for anonymous requests and tests about the headers themselves.
+- On management routes, build the owner's client with the token alone (`fixtures.RequestContext{Token: tenantAuth.Token}`): with `X-Tenant-ID` set to the same tenant, a handler that reads the tenant from the header instead of the session would still pass.
 
 ## Fixtures
 - A fixture takes every input its request accepts (body, query, filters) as a parameter, before `auth`. Keep a parameter even when every caller passes `nil`: it is where the next test plugs in.

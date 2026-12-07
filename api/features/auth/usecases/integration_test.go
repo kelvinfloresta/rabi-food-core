@@ -7,7 +7,6 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/fixtures"
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -43,11 +42,9 @@ func (t *TestSuite) Test_AuthIntegration_UserPaginate() {
 			Phone:    "11988888888",
 			TaxID:    "12345678901",
 		})
-		token := fixtures.Auth.UserToken(t.T(), userID)
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, "/user").
-			WithHeader("Authorization", "Bearer "+token).
+		userClient.GET("/user").
 			Expect().Status(http.StatusNotFound)
 	})
 }
@@ -66,7 +63,7 @@ func (t *TestSuite) Test_AuthIntegration_ProtectedRouteToken() {
 
 	for name, authorization := range cases {
 		t.Run("should return 401 INVALID_TOKEN "+name, func() {
-			req := fixtures.DefaultHTTP(t.T()).Request(http.MethodGet, "/user/me")
+			req := fixtures.HTTP.DefaultClient(t.T()).GET("/user/me")
 			if authorization != "" {
 				req = req.WithHeader("Authorization", authorization)
 			}
@@ -85,15 +82,15 @@ func (t *TestSuite) Test_AuthIntegration_SwitchTenant() {
 	t.Run("should give a member a token that acts as the tenant", func() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 
-		token := fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, "/auth/tenant/switch").
-			WithHeader("Authorization", "Bearer "+fixtures.Auth.UserToken(t.T(), tenant.UserID)).
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), tenant.UserID)})
+		scopedToken := userClient.POST("/auth/tenant/switch").
 			WithJSON(map[string]string{"tenantId": tenant.ID}).
 			Expect().
 			Status(http.StatusOK).
 			JSON().Object().Value("accessToken").String().NotEmpty().Raw()
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodGet, "/tenant/me").
-			WithHeader("Authorization", "Bearer "+token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: scopedToken})
+		ownerClient.GET("/tenant/me").
 			Expect().
 			Status(http.StatusOK).
 			JSON().Object().HasValue("id", tenant.ID)
@@ -103,8 +100,8 @@ func (t *TestSuite) Test_AuthIntegration_SwitchTenant() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		outsider := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, "/auth/tenant/switch").
-			WithHeader("Authorization", "Bearer "+outsider.Token).
+		outsiderClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: outsider.Token})
+		outsiderClient.POST("/auth/tenant/switch").
 			WithJSON(map[string]string{"tenantId": tenant.ID}).
 			Expect().
 			Status(http.StatusForbidden).
@@ -114,8 +111,8 @@ func (t *TestSuite) Test_AuthIntegration_SwitchTenant() {
 	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, "/auth/tenant/switch").
-			WithHeader("Authorization", "Bearer "+fixtures.Auth.UserToken(t.T(), tenant.UserID)).
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), tenant.UserID)})
+		userClient.POST("/auth/tenant/switch").
 			WithHeader("Content-Type", "application/json").
 			WithText("{not json").
 			Expect().
@@ -129,8 +126,8 @@ func (t *TestSuite) Test_AuthIntegration_RequestLog() {
 	t.Run("should log the tenant selected in the X-Tenant-ID header", func() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 
-		requestID := fixtures.DefaultHTTP(t.T()).Request(http.MethodGet, "/category").
-			WithHeader("X-Tenant-ID", tenant.ID).
+		visitorClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{TenantID: tenant.ID})
+		requestID := visitorClient.GET("/category").
 			Expect().
 			Status(http.StatusOK).
 			Header("X-Request-ID").NotEmpty().Raw()
@@ -143,8 +140,8 @@ func (t *TestSuite) Test_AuthIntegration_RequestLog() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		owner := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 
-		requestID := fixtures.DefaultHTTP(t.T()).Request(http.MethodGet, "/tenant/me").
-			WithHeader("Authorization", "Bearer "+owner.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: owner.Token})
+		requestID := ownerClient.GET("/tenant/me").
 			Expect().
 			Status(http.StatusOK).
 			Header("X-Request-ID").NotEmpty().Raw()
@@ -157,8 +154,8 @@ func (t *TestSuite) Test_AuthIntegration_RequestLog() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		customer := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
 
-		requestID := fixtures.DefaultHTTP(t.T()).Request(http.MethodGet, "/user/me").
-			WithHeader("Authorization", "Bearer "+customer.Token).
+		customerClient := fixtures.HTTP.NewClient(t.T(), customer)
+		requestID := customerClient.GET("/user/me").
 			Expect().
 			Status(http.StatusOK).
 			Header("X-Request-ID").NotEmpty().Raw()
@@ -168,7 +165,8 @@ func (t *TestSuite) Test_AuthIntegration_RequestLog() {
 	})
 
 	t.Run("should not log a selected tenant without the header", func() {
-		requestID := fixtures.DefaultHTTP(t.T()).Request(http.MethodGet, "/tenant/slug/unknown").
+		requestID := fixtures.HTTP.DefaultClient(t.T()).
+			GET("/tenant/slug/unknown").
 			Expect().
 			Header("X-Request-ID").NotEmpty().Raw()
 

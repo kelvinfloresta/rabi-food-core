@@ -9,7 +9,6 @@ import (
 	c "github.com/Rabi-IT/rabi-food-core/features/order/usecases"
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,10 +35,8 @@ func (orderFixture) Create(t *testing.T, input *c.CreateInput, auth RequestConte
 	}
 
 	id := ""
-	httpexpect.Default(t, ApiURL).
-		Request(http.MethodPost, Order.URI).
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	HTTP.NewClient(t, auth).
+		POST(Order.URI).
 		WithJSON(Body).
 		Expect().
 		Status(http.StatusCreated).
@@ -54,10 +51,8 @@ func (orderFixture) GetByID(t *testing.T, id string, auth RequestContext) (g.Get
 
 	found := g.GetByIDOutput{}
 
-	obj := httpexpect.Default(t, ApiURL).
-		Request(http.MethodGet, Order.URI+id).
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	obj := HTTP.NewClient(t, auth).
+		GET(Order.URI + id).
 		Expect().Status(http.StatusOK)
 
 	response := obj.Raw()
@@ -86,10 +81,8 @@ func (orderFixture) Patch(t *testing.T, id string, input *g.PatchValues, auth Re
 	t.Helper()
 	require.NotEmpty(t, id)
 
-	obj := httpexpect.Default(t, ApiURL).
-		Request(http.MethodPatch, Order.URI+id).
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	obj := HTTP.NewClient(t, auth).
+		PATCH(Order.URI + id).
 		WithJSON(input).
 		Expect()
 
@@ -115,9 +108,8 @@ func (orderFixture) ConfirmPayment(
 ) *errs.ApiError {
 	t.Helper()
 
-	obj := httpexpect.Default(t, ApiURL).
-		Request(http.MethodPost, Order.URI+orderID+"/payments/confirm").
-		WithHeader("Authorization", "Bearer "+token).
+	obj := HTTP.NewClient(t, RequestContext{Token: token}).
+		POST(Order.URI + orderID + "/payments/confirm").
 		WithJSON(input).
 		Expect()
 

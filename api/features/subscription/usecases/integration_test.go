@@ -66,10 +66,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Create() {
 		}
 
 		var ids []string
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodPost, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Subscription.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusCreated).
@@ -90,10 +88,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Create() {
 		}
 
 		response := new(middlewares.ValidationErrorResponse)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodPost, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Subscription.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusBadRequest).
@@ -131,10 +127,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Create() {
 			"totalCycles": 10,
 		}
 
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodPost, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Subscription.URI).
 			WithJSON(Body).
 			Expect().
 			Status(http.StatusCreated).
@@ -145,9 +139,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Create() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Subscription.URI).
 			WithHeader("Content-Type", "application/json").
 			WithText("{not json").
 			Expect().
@@ -165,10 +158,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_GetByID() {
 		subscriptionID := fixtures.Subscription.Create(t.T(), nil, tenantAuth)
 
 		response := new(g.GetByIDOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.URI+subscriptionID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Subscription.URI + subscriptionID).
 			Expect().
 			Status(http.StatusOK).
 			JSON().Decode(&response)
@@ -200,10 +191,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_GetByID() {
 		fixtures.Subscription.UpsertConfig(t.T(), nil, tenantAuth)
 		fixtures.Subscription.Create(t.T(), nil, tenantAuth)
 
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.URI+uuid.New().String()).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Subscription.URI + uuid.New().String()).
 			Expect().
 			Status(http.StatusNotFound).
 			Body().NotEmpty()
@@ -222,10 +211,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Paginate() {
 		}
 
 		response := new(g.PaginateOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Subscription.URI).
 			WithQueryObject(map[string]any{"Page": 0, "PageSize": 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -247,10 +234,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Paginate() {
 		userAuth := fixtures.Auth.UserAuth(t.T(), tenant.ID, tenant.UserID)
 
 		response := new(g.PaginateOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Subscription.URI).
 			WithQueryObject(map[string]any{"Page": 0, "PageSize": 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -270,10 +255,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Paginate() {
 		stranger := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
 
 		response := new(g.PaginateOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+stranger.Token).
-			WithHeader("X-Tenant-ID", stranger.TenantID).
+		strangerClient := fixtures.HTTP.NewClient(t.T(), stranger)
+		strangerClient.GET(fixtures.Subscription.URI).
 			WithQueryObject(map[string]any{"Page": 0, "PageSize": 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -290,10 +273,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Paginate() {
 		subscriptionID := fixtures.Subscription.Create(t.T(), nil, customer)
 
 		response := new(g.PaginateOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.URI).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
-			WithHeader("X-Tenant-ID", tenantAuth.TenantID).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), tenantAuth)
+		ownerClient.GET(fixtures.Subscription.URI).
 			WithQueryObject(map[string]any{"Page": 0, "PageSize": 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -326,10 +307,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_UpsertConfig() {
 		stranger := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
 
 		err := new(errs.ApiError)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodPut, fixtures.Subscription.URI+"config").
-			WithHeader("Authorization", "Bearer "+stranger.Token).
-			WithHeader("X-Tenant-ID", stranger.TenantID).
+		strangerClient := fixtures.HTTP.NewClient(t.T(), stranger)
+		strangerClient.PUT(fixtures.Subscription.URI + "config").
 			WithJSON(g.UpsertConfigInput{MaxAttemptsPerOrder: 1, CutoffOffsetMinutes: 1, OrderLeadMinutes: 1}).
 			Expect().
 			Status(http.StatusForbidden).
@@ -343,9 +322,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_UpsertConfig() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodPut, fixtures.Subscription.URI+"config").
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.PUT(fixtures.Subscription.URI + "config").
 			WithJSON(g.UpsertConfigInput{MaxAttemptsPerOrder: 2, CutoffOffsetMinutes: 1, OrderLeadMinutes: 1}).
 			Expect().
 			Status(http.StatusOK)
@@ -428,9 +406,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_BackofficePaginate() {
 		backofficeToken := fixtures.Auth.BackofficeToken(t.T(), tenant1.UserID)
 
 		response := new(g.PaginateOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.BackofficeURI).
-			WithHeader("Authorization", "Bearer "+backofficeToken).
+		backofficeClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: backofficeToken})
+		backofficeClient.GET(fixtures.Subscription.BackofficeURI).
 			WithQueryObject(map[string]any{"Page": 0, "PageSize": 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -456,9 +433,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_BackofficePaginate() {
 		backofficeToken := fixtures.Auth.BackofficeToken(t.T(), tenant1.UserID)
 
 		response := new(g.PaginateOutput)
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodGet, fixtures.Subscription.BackofficeURI).
-			WithHeader("Authorization", "Bearer "+backofficeToken).
+		backofficeClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: backofficeToken})
+		backofficeClient.GET(fixtures.Subscription.BackofficeURI).
 			WithQueryObject(map[string]any{
 				"Page":     0,
 				"PageSize": 10,
@@ -480,10 +456,8 @@ func (t *TestSuite) Test_SubscriptionIntegration_Delete() {
 		fixtures.Subscription.UpsertConfig(t.T(), nil, tenantAuth)
 		subscriptionID := fixtures.Subscription.Create(t.T(), nil, tenantAuth)
 
-		fixtures.DefaultHTTP(t.T()).
-			Request(http.MethodDelete, fixtures.Subscription.URI+subscriptionID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.DELETE(fixtures.Subscription.URI + subscriptionID).
 			Expect().
 			Status(http.StatusMethodNotAllowed)
 	})

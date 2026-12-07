@@ -32,12 +32,12 @@ func TestMetricsSuite(t *testing.T) {
 // client received, not a 500 for every error.
 func (t *MetricsSuite) Test_RequestCounter() {
 	t.Run("should count a failed request with the status of its response", func() {
-		fixtures.DefaultHTTP(t.T()).
+		fixtures.HTTP.DefaultClient(t.T()).
 			GET("/user/me").
 			Expect().
 			Status(http.StatusUnauthorized)
 
-		fixtures.DefaultHTTP(t.T()).
+		fixtures.HTTP.DefaultClient(t.T()).
 			GET("/metrics").
 			Expect().
 			Status(http.StatusOK).
@@ -50,7 +50,7 @@ func (t *MetricsSuite) Test_RequestCounter() {
 // Capacity problems (memory leaks, GC pressure, CPU, an exhausted database pool) show only in these.
 func (t *MetricsSuite) Test_RuntimeMetrics() {
 	t.Run("should expose the runtime, process and database pool metrics", func() {
-		body := fixtures.DefaultHTTP(t.T()).
+		body := fixtures.HTTP.DefaultClient(t.T()).
 			GET("/metrics").
 			Expect().
 			Status(http.StatusOK).

@@ -8,7 +8,6 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/http/middlewares"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -46,11 +45,9 @@ func (t *TestSuite) Test_TenantIntegration_EnrollCustomer() {
 			Phone:    "11988888888",
 			TaxID:    "12345678901",
 		})
-		token := fixtures.Auth.UserToken(t.T(), customerID)
+		customerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), customerID)})
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Tenant.URI+tenant.ID+"/enroll-customers").
-			WithHeader("Authorization", "Bearer "+token).
+		customerClient.POST(fixtures.Tenant.URI + tenant.ID + "/enroll-customers").
 			Expect().Status(http.StatusNoContent)
 	})
 
@@ -64,12 +61,10 @@ func (t *TestSuite) Test_TenantIntegration_EnrollCustomer() {
 			Phone:    "11988888888",
 			TaxID:    "12345678901",
 		})
-		token := fixtures.Auth.UserToken(t.T(), customerID)
+		customerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), customerID)})
 
 		for range 2 {
-			httpexpect.Default(t.T(), fixtures.ApiURL).
-				Request(http.MethodPost, fixtures.Tenant.URI+tenant.ID+"/enroll-customers").
-				WithHeader("Authorization", "Bearer "+token).
+			customerClient.POST(fixtures.Tenant.URI + tenant.ID + "/enroll-customers").
 				Expect().Status(http.StatusNoContent)
 		}
 	})
@@ -86,12 +81,9 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 			UserTaxID:    "12345678901",
 		})
 
-		token := fixtures.Auth.TenantOwnerToken(t.T(), tenant.UserID, tenant.ID)
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID))
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Tenant.URI+"me").
-			WithHeader("Authorization", "Bearer "+token).
-			WithHeader("X-Tenant-ID", tenant.ID).
+		ownerClient.GET(fixtures.Tenant.URI + "me").
 			Expect().Status(http.StatusOK).
 			JSON().Object().
 			ContainsSubset(map[string]any{
@@ -108,12 +100,10 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 			Phone:    "11999999999",
 			TaxID:    "12345678901",
 		})
-		token := fixtures.Auth.UserToken(t.T(), userID)
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
 
 		response := new(middlewares.ValidationErrorResponse)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, "/tenant").
-			WithHeader("Authorization", "Bearer "+token).
+		userClient.POST("/tenant").
 			WithJSON(map[string]string{"name": ""}).
 			Expect().Status(http.StatusBadRequest).
 			JSON().Decode(response)
@@ -139,11 +129,9 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 			Phone:    "11999999999",
 			TaxID:    "12345678901",
 		})
-		token := fixtures.Auth.UserToken(t.T(), userID)
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
 
-		response := httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, "/tenant").
-			WithHeader("Authorization", "Bearer "+token).
+		response := userClient.POST("/tenant").
 			WithJSON(map[string]string{"name": "Padaria Central"}).
 			Expect().Status(http.StatusConflict)
 
@@ -158,10 +146,8 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 		t.Equal("23505", fields["db.response.status_code"])
 
 		// The existing tenant keeps its data.
-		firstToken := fixtures.Auth.TenantOwnerToken(t.T(), first.UserID, first.ID)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Tenant.URI+"me").
-			WithHeader("Authorization", "Bearer "+firstToken).
+		firstOwnerClient := fixtures.HTTP.NewClient(t.T(), fixtures.Auth.TenantOwnerAuth(t.T(), first.ID, first.UserID))
+		firstOwnerClient.GET(fixtures.Tenant.URI + "me").
 			Expect().Status(http.StatusOK).
 			JSON().Object().
 			ContainsSubset(map[string]any{"id": first.ID, "name": "Padaria Central"})
@@ -175,9 +161,9 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 			Phone:    "11999999999",
 			TaxID:    "12345678901",
 		})
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, "/tenant").
-			WithHeader("Authorization", "Bearer "+fixtures.Auth.UserToken(t.T(), userID)).
+		userClient.POST("/tenant").
 			WithHeader("Content-Type", "application/json").
 			WithText("{not json").
 			Expect().

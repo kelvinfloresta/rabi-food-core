@@ -6,7 +6,6 @@ import (
 
 	g "github.com/Rabi-IT/rabi-food-core/features/category/gateway"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -28,10 +27,8 @@ func (categoryFixture) Create(t *testing.T, input *g.CreateInput, auth RequestCo
 	}
 
 	id := ""
-	httpexpect.Default(t, ApiURL).
-		Request(http.MethodPost, Category.URI).
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	HTTP.NewClient(t, auth).
+		POST(Category.URI).
 		WithJSON(Body).
 		Expect().
 		Status(http.StatusCreated).
@@ -44,8 +41,8 @@ func (categoryFixture) GetByID(t *testing.T, id string) (g.GetByIDOutput, int) {
 	t.Helper()
 	found := g.GetByIDOutput{}
 
-	obj := httpexpect.Default(t, ApiURL).
-		Request(http.MethodGet, Category.URI+id).
+	obj := HTTP.DefaultClient(t).
+		GET(Category.URI + id).
 		Expect().Status(http.StatusOK)
 
 	response := obj.Raw()

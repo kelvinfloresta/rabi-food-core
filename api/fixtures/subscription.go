@@ -64,10 +64,8 @@ func (subscriptionFixture) UpsertConfig(t *testing.T, input *g.UpsertConfigInput
 		}
 	}
 
-	DefaultHTTP(t).
-		Request(http.MethodPut, Subscription.URI+"config").
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	HTTP.NewClient(t, auth).
+		PUT(Subscription.URI+"config").
 		WithJSON(Body).
 		Expect().
 		StatusList(http.StatusOK, http.StatusCreated)
@@ -78,9 +76,8 @@ func (subscriptionFixture) GetConfig(t *testing.T, tenantID string) g.GetConfigO
 	t.Helper()
 
 	config := g.GetConfigOutput{}
-	DefaultHTTP(t).
-		Request(http.MethodGet, Subscription.URI+"config").
-		WithHeader("X-Tenant-ID", tenantID).
+	HTTP.NewClient(t, RequestContext{TenantID: tenantID}).
+		GET(Subscription.URI + "config").
 		Expect().
 		Status(http.StatusOK).
 		JSON().Decode(&config)
@@ -118,10 +115,8 @@ func (subscriptionFixture) Create(t *testing.T, input *c.CreateInput, auth Reque
 	}
 
 	var ids []string
-	DefaultHTTP(t).
-		Request(http.MethodPost, Subscription.URI).
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	HTTP.NewClient(t, auth).
+		POST(Subscription.URI).
 		WithJSON(input).
 		Expect().
 		Status(http.StatusCreated).
@@ -136,10 +131,8 @@ func (subscriptionFixture) GetByID(t *testing.T, id string, auth RequestContext)
 	t.Helper()
 	found := g.GetByIDOutput{}
 
-	obj := DefaultHTTP(t).
-		Request(http.MethodGet, Subscription.URI+id).
-		WithHeader("Authorization", "Bearer "+auth.Token).
-		WithHeader("X-Tenant-ID", auth.TenantID).
+	obj := HTTP.NewClient(t, auth).
+		GET(Subscription.URI + id).
 		Expect().Status(http.StatusOK)
 
 	response := obj.Raw()
@@ -187,8 +180,8 @@ func (subscriptionFixture) PaymentReceivedSignedWith(
 		Secret:  secret,
 	})
 
-	response := DefaultHTTP(t).
-		Request(http.MethodPost, Subscription.URI+"webhook/payment-received").
+	response := HTTP.DefaultClient(t).
+		POST(Subscription.URI+"webhook/payment-received").
 		WithHeader("Stripe-Signature", signed.Header).
 		WithHeader("Content-Type", "application/json").
 		WithBytes(payload).

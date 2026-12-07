@@ -9,7 +9,6 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/domain/tenant"
 	auth_usecases "github.com/Rabi-IT/rabi-food-core/features/auth/usecases"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -155,8 +154,8 @@ func (a *authFixture) SignUp(t *testing.T, input *SignUpInput) string {
 	}
 
 	out := &auth_usecases.SignUpOutput{}
-	httpexpect.Default(t, ApiURL).
-		Request(http.MethodPost, "/auth/signup").
+	HTTP.DefaultClient(t).
+		POST("/auth/signup").
 		WithJSON(auth_usecases.SignUpInput{
 			Email:    input.Email,
 			Password: input.Password,

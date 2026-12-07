@@ -10,7 +10,6 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 	"github.com/Rabi-IT/rabi-food-core/libs/http/middlewares"
 
-	"github.com/gavv/httpexpect/v2"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/suite"
 )
@@ -48,9 +47,8 @@ func (t *TestSuite) Test_CategoryIntegration_Create() {
 			Description: "Description",
 		}
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Category.URI).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.POST(fixtures.Category.URI).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusCreated).
@@ -67,9 +65,8 @@ func (t *TestSuite) Test_CategoryIntegration_Create() {
 		}
 
 		response := new(middlewares.ValidationErrorResponse)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Category.URI).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.POST(fixtures.Category.URI).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusBadRequest).
@@ -89,9 +86,8 @@ func (t *TestSuite) Test_CategoryIntegration_Create() {
 			Description: "",
 		}
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Category.URI).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.POST(fixtures.Category.URI).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusCreated).
@@ -122,10 +118,8 @@ func (t *TestSuite) Test_CategoryIntegration_Create() {
 
 		body := gateway.CreateInput{Name: "Name"}
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPost, fixtures.Category.URI).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.POST(fixtures.Category.URI).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusForbidden)
@@ -135,8 +129,8 @@ func (t *TestSuite) Test_CategoryIntegration_Create() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 
-		fixtures.DefaultHTTP(t.T()).Request(http.MethodPost, fixtures.Category.URI).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.POST(fixtures.Category.URI).
 			WithHeader("Content-Type", "application/json").
 			WithText("{not json").
 			Expect().
@@ -160,8 +154,8 @@ func (t *TestSuite) Test_CategoryIntegration_GetByID() {
 	})
 
 	t.Run("should return NotFound when get by id not found", func() {
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.URI+uuid.New().String()).
+		fixtures.HTTP.DefaultClient(t.T()).
+			GET(fixtures.Category.URI + uuid.New().String()).
 			Expect().
 			Status(http.StatusNotFound).
 			Body().NotEmpty()
@@ -178,9 +172,8 @@ func (t *TestSuite) Test_CategoryIntegration_Paginate() {
 		}
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.URI).
-			WithHeader("X-Tenant-ID", tenantAuth.TenantID).
+		visitorClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{TenantID: tenantAuth.TenantID})
+		visitorClient.GET(fixtures.Category.URI).
 			WithQueryObject(database.PaginateInput{
 				Page:     0,
 				PageSize: 10,
@@ -210,9 +203,8 @@ func (t *TestSuite) Test_CategoryIntegration_Paginate() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.URI).
-			WithHeader("X-Tenant-ID", tenant.ID).
+		visitorClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{TenantID: tenant.ID})
+		visitorClient.GET(fixtures.Category.URI).
 			WithQueryObject(database.PaginateInput{
 				Page:     0,
 				PageSize: 10,
@@ -237,9 +229,8 @@ func (t *TestSuite) Test_CategoryIntegration_Patch() {
 			Description: new("Updated Description"),
 		}
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPatch, fixtures.Category.URI+categoryID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.PATCH(fixtures.Category.URI + categoryID).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusOK).
@@ -266,9 +257,8 @@ func (t *TestSuite) Test_CategoryIntegration_Patch() {
 			Description: new("Updated Description"),
 		}
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPatch, fixtures.Category.URI+anotherCategoryID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.PATCH(fixtures.Category.URI + anotherCategoryID).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusNotFound).
@@ -283,10 +273,8 @@ func (t *TestSuite) Test_CategoryIntegration_Patch() {
 
 		body := gateway.PatchValues{Name: new("Updated Name")}
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodPatch, fixtures.Category.URI+categoryID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.PATCH(fixtures.Category.URI + categoryID).
 			WithJSON(body).
 			Expect().
 			Status(http.StatusForbidden)
@@ -310,9 +298,8 @@ func (t *TestSuite) Test_CategoryIntegration_BackofficePaginate() {
 		backofficeToken := fixtures.Auth.BackofficeToken(t.T(), tenant1.UserID)
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.BackofficeURI).
-			WithHeader("Authorization", "Bearer "+backofficeToken).
+		backofficeClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: backofficeToken})
+		backofficeClient.GET(fixtures.Category.BackofficeURI).
 			WithQueryObject(database.PaginateInput{Page: 0, PageSize: 10}).
 			Expect().
 			Status(http.StatusOK).
@@ -337,9 +324,8 @@ func (t *TestSuite) Test_CategoryIntegration_BackofficePaginate() {
 		backofficeToken := fixtures.Auth.BackofficeToken(t.T(), tenant1.UserID)
 
 		response := new(gateway.PaginateOutput)
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.BackofficeURI).
-			WithHeader("Authorization", "Bearer "+backofficeToken).
+		backofficeClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: backofficeToken})
+		backofficeClient.GET(fixtures.Category.BackofficeURI).
 			WithQueryObject(map[string]any{
 				"Page":     0,
 				"PageSize": 10,
@@ -360,15 +346,13 @@ func (t *TestSuite) Test_CategoryIntegration_Delete() {
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 		categoryID := fixtures.Category.Create(t.T(), nil, tenantAuth)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Category.URI+categoryID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.DELETE(fixtures.Category.URI + categoryID).
 			Expect().
 			Status(http.StatusNoContent)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.URI+categoryID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.GET(fixtures.Category.URI + categoryID).
 			Expect().
 			Status(http.StatusNotFound)
 	})
@@ -380,18 +364,16 @@ func (t *TestSuite) Test_CategoryIntegration_Delete() {
 		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
 		product, _ := fixtures.Product.GetByID(t.T(), productID)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Category.URI+product.CategoryID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.DELETE(fixtures.Category.URI + product.CategoryID).
 			Expect().
 			Status(http.StatusNoContent)
 
 		after, _ := fixtures.Product.GetByID(t.T(), productID)
 		t.Empty(after.CategoryID)
 
-		catalog := httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Product.URI+"catalog").
-			WithHeader("X-Tenant-ID", tenant.ID).
+		visitorClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{TenantID: tenant.ID})
+		catalog := visitorClient.GET(fixtures.Product.URI + "catalog").
 			Expect().
 			Status(http.StatusOK).
 			JSON().Object()
@@ -406,20 +388,17 @@ func (t *TestSuite) Test_CategoryIntegration_Delete() {
 		productID := fixtures.Product.Create(t.T(), nil, tenantAuth)
 		product, _ := fixtures.Product.GetByID(t.T(), productID)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Product.URI+productID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.DELETE(fixtures.Product.URI + productID).
 			Expect().
 			Status(http.StatusNoContent)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Category.URI+product.CategoryID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient.DELETE(fixtures.Category.URI + product.CategoryID).
 			Expect().
 			Status(http.StatusNoContent)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodGet, fixtures.Category.URI+product.CategoryID).
+		fixtures.HTTP.DefaultClient(t.T()).
+			GET(fixtures.Category.URI + product.CategoryID).
 			Expect().
 			Status(http.StatusNotFound)
 	})
@@ -432,9 +411,8 @@ func (t *TestSuite) Test_CategoryIntegration_Delete() {
 		tenant := fixtures.Tenant.Create(t.T(), nil)
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Category.URI+anotherCategoryID).
-			WithHeader("Authorization", "Bearer "+tenantAuth.Token).
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.DELETE(fixtures.Category.URI + anotherCategoryID).
 			Expect().
 			Status(http.StatusNotFound).
 			Body().NotEmpty()
@@ -446,10 +424,8 @@ func (t *TestSuite) Test_CategoryIntegration_Delete() {
 		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
 		categoryID := fixtures.Category.Create(t.T(), nil, tenantAuth)
 
-		httpexpect.Default(t.T(), fixtures.ApiURL).
-			Request(http.MethodDelete, fixtures.Category.URI+categoryID).
-			WithHeader("Authorization", "Bearer "+userAuth.Token).
-			WithHeader("X-Tenant-ID", userAuth.TenantID).
+		customerClient := fixtures.HTTP.NewClient(t.T(), userAuth)
+		customerClient.DELETE(fixtures.Category.URI + categoryID).
 			Expect().
 			Status(http.StatusForbidden)
 	})
