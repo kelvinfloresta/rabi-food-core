@@ -99,3 +99,7 @@ linters:
       - path: _test\.go
         linters: [forbidigo]
         text: errors\.New
+formatters:
+  # `task lint` (--fix) formats the code; CI only reports unformatted files, since it commits nothing.
+  enable:
+    - gofmt
