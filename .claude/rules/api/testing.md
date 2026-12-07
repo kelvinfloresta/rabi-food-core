@@ -21,14 +21,17 @@ paths:
 
 ## Cases per endpoint
 - Happy path: read the persisted result back, not only the status.
-- Management route, another tenant's resource → 404, never 403, so its existence stays hidden; lists just omit it.
-- Customer route: data is scoped to the `X-Tenant-ID` tenant, also for a user with no membership (`fixtures.Auth.UserAuth(t, tenantID, "")`).
-- Insufficient role → 403 `FORBIDDEN`.
 - Missing required field → 400 `VALIDATION_ERROR`; malformed body → 400 `INVALID_BODY`.
 - Missing resource → 404.
-- Domain conflict (duplicate, state transition) → the domain code (`errs.ErrX.Code`), not only the status.
-- Token failures are covered once, in `Test_AuthIntegration_ProtectedRouteToken`; not per endpoint.
-- Fixtures sign owner/staff tokens directly, so membership is tested only in auth: `/auth/tenant/switch` is covered, `refresh-scoped` is not yet.
+- Domain conflict (duplicate, state transition) → its code (`errs.ErrX.Code`), not only the status.
+- Management route: insufficient role (e.g. a customer) → 403 `FORBIDDEN`; another tenant's resource → 404, never 403, so its existence stays hidden; lists omit it.
+- Customer route: only the session user's data in the `X-Tenant-ID` tenant; another customer's never comes back, even with the same header. It works for a user with no membership (`fixtures.Auth.UserAuth(t, tenantID, "")`).
+- Route serving owners and customers: test both branches.
+
+## Covered once, not per endpoint
+- Token failures: `Test_AuthIntegration_ProtectedRouteToken`.
+- Membership: fixtures sign owner/staff tokens directly, so it is tested in auth: `/auth/tenant/switch` is covered, `refresh-scoped` is not yet.
+- Missing `X-Tenant-ID` → 400 `MISSING_TENANT_ID`: not covered yet.
 
 ## Time
 - Compare instants with `.Equal()`, never `==`.
