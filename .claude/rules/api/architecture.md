@@ -27,18 +27,11 @@ Feature-based modular monolith: `api/features/<feature>/{controller,gateway,rout
 - On customer routes, queries must be scoped to the session user, or any user can read other customers' data by sending their tenant's ID.
 - A route serving both (e.g. `GET /subscription`, `GET /order`) skips `RequireTenantMember` and branches on `session.IsTenant()`: session tenant when true, header tenant plus session user otherwise.
 - `UserID` comes from the session; tenant and user are never read from the request body.
-- The log keeps the two tenants apart: `selected_tenant_id` is the tenant a customer selected (`X-Tenant-ID` header), `member_tenant_id` the tenant a member acts for (member token).
-- Token failures (missing, malformed, invalid) are always `401 INVALID_TOKEN`, via the jwtware `ErrorHandler` in `libs/http/fiber_adapter.go`.
 - SQL is built with squirrel/placeholders, never by string concatenation.
 
 ## Routes
 - A group's middleware (`app.Group(prefix, mw)`) runs for every path under the prefix, even routes registered outside the group. When a prefix mixes routes with different rules (e.g. the subscription payment webhook, called without a tenant), put the middleware on each route instead.
-- The subscription payment webhook path is registered in Stripe by `infra/terraform/stripe.tf`: change both together.
 
 ## Handlers
-- Set `logger.GetWideEvent(uctx).Event = "<verb>-<entity>"` first, so parse and validation failures are logged under it; then parse, `validator.V.Struct(data)`, and call the use case. Most handlers still set it after parsing, and some read handlers miss it — fix both when touching them.
-- A `BodyParser` error must become a 400: `fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)`. Never `return ctx.JSON(err)`: it answers **200** with the parse error — a known bug in most create/patch handlers; fix it when touching them.
-
-## Health check
-- `GET /health` (`libs/http/health_check.go`) is registered before the middlewares and is probed by the ALB; its path must match `infra/terraform/alb.tf`.
-- It checks only dependencies the API cannot run without (database, GoTrue). Never add third-party services (e.g. Stripe): their outage would drain every task.
+- Set `logger.GetWideEvent(uctx).Event = "<verb>-<entity>"` first, so parse and validation failures are logged under it; then parse, `validator.V.Struct(data)`, and call the use case. A few handlers still set it late and most read handlers miss it — fix both when touching them.
+- A body parse error (`ctx.BodyParser`, `parser.ParseBody`) must become a 400: `fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)`. Never `ctx.JSON(err)` for any error: it answers it as a success.

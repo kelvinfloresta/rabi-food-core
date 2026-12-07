@@ -6,25 +6,16 @@ paths:
 # Web conventions
 
 ## Checks
-- `npm run typecheck` in `web/`.
+- `npm run typecheck` and `npm run lint:changed -- HEAD` in `web/` (Node version in `web/.nvmrc`).
+- CI and `web-reviewer` lint only the changed lines, so existing violations are fixed on the lines someone changes, never in a sweep. `npm run lint` lists them all.
 
-## Rendering and control flow
-- No ternaries in JSX. A single optional block uses `{condition && <X />}`; two mutually exclusive blocks use an early return before the main JSX.
-- No `else` anywhere — use early returns. Nested ifs move into a helper function with early returns.
-
-```tsx
-// wrong
-{isNew ? <FieldA /> : <FieldB />}
-
-// right
-if (!isNew) return <FieldB />
-return <FieldA />
-```
+## Enforced by ESLint
+The control-flow, typing, i18n, import-order and React hooks rules live in `web/eslint.config.js`; each message gives the alternative. The sections below cover only what the lint cannot see.
 
 ## Types and values
 - `readonly` on every type and array (`readonly string[]`, `Readonly<Props>`).
-- No inline types in JSX or function signatures — name them (`ProductSheetProps`, not `Props`).
-- No magic numbers: `const OTP_CODE_LENGTH = 6`.
+- Name types used in JSX too (`useState<ProductSheetState>`, not an inline object type); the lint only checks parameters.
+- No magic numbers: a value with a meaning in the domain gets a name (`const OTP_CODE_LENGTH = 6`). Arithmetic and formatting constants (`/ 100` for cents, `padStart(2, "0")`) stay inline.
 - Reusable lists use `as const` with a derived type: `const ITEMS = ["a", "b"] as const; type Item = typeof ITEMS[number]`.
 
 ## Component placement
@@ -34,7 +25,7 @@ return <FieldA />
 - Known debt: `app/components/subscription/` and `app/components/storefront/` are used only by the storefront page and should move to `app/routes/storefront/_components/`. Do not add new files there.
 
 ## i18n
-- Every user-visible string goes through i18n — no string literals in JSX.
+- Every user-visible string goes through i18n, attributes included (`placeholder`, `aria-label`, `alt`, `title`): the lint only sees JSX text.
 - Format placeholders (`(11) 99999-9999`, `00000-000`) are component constants, not translation keys.
 - Server locale comes from the `i18nextMiddleware` registered in `root.tsx`: in loaders/actions use `getLocale(context)` / `getInstance(context)` from `~/i18n.server`. Never create an i18next instance or read the locale from the request.
 

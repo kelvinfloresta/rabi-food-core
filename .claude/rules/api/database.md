@@ -7,9 +7,8 @@ paths:
 # Database access
 
 ## Context
-- `context.Context` is the first parameter of every gateway method.
-- Reads (SELECT) pass `ctx` as is, so a client cancel stops them.
-- Writes (INSERT/UPDATE/DELETE) use `context.WithoutCancel(ctx)`: keep context values, but a client disconnect must not abort a write halfway.
+- `context.Context` is the first parameter of every gateway method; pass `ctx` as is to every query, reads and writes.
+- Time limits are global, never per query: the request deadline (`middlewares.Deadline`) and the pool's `statement_timeout`, both from `config`. Never detach a query with `context.WithoutCancel`: it drops the deadline too. A canceled write leaves nothing half-done, since one statement or one transaction is atomic.
 
 ## Filters and patches
 - Filter struct fields never use pointers: the zero value means "no filter" (`""`, `time.Time{}`). Optional booleans use `filter.Bool` from `libs/database/filter`.
@@ -21,9 +20,9 @@ paths:
 - Timezone-dependent business rules (delivery dates, cutoff, cron) use `time.LoadLocation` + `.In(loc)` explicitly.
 
 ## Migrations
-- Files in `libs/database/migrations/` with goose annotations, embedded in the `migrate` binary (`cmd/migrate`); the API server never runs them. Locally `task migrate`; in production `deploy.yml` runs `migrate up` as a one-off ECS task (`infra/scripts/run-migrate-task.sh`).
-- Every migration needs a working down step: `db-rollback.yml` rolls production back with them, and `libs/database/migrate` tests roll every migration back and forth.
-- **Pre-production (current):** schema changes go straight into the table's `create` migration — no incremental `add_x_to_y` files. Recreate the local DB afterwards: `task db-down && task db && task migrate && task seed`.
+- Files in `libs/database/migrations/` with goose annotations, embedded in the `migrate` binary (`cmd/migrate`); the API server never runs them. Locally `task migrate`; how they run and roll back on AWS is in `.claude/rules/infra.md`.
+- Every migration needs a working down step: the AWS rollback uses them, and `libs/database/migrate` tests roll every migration back and forth.
+- **Pre-production (current — no real users yet, see `.claude/CLAUDE.md`):** schema changes go straight into the table's `create` migration — no incremental `add_x_to_y` files. Recreate the local DB afterwards: `task db-down && task db && task migrate && task seed`. The AWS database already applied the old version, and `migrate up` never reruns an edited migration: roll it back to version 0 with `db-rollback.yml` (it only holds test data), release, and reseed with `task seed:prod` if needed.
 - **After go-live:** never edit an applied migration; every change is a new migration.
 - Integration tests apply every migration on a fresh database: a SQL error at test startup means the migration chain is broken for any new environment.
 

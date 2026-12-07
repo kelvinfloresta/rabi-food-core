@@ -9,13 +9,15 @@ You review frontend changes in the rabi-food-core web app. Be direct and do not 
 ## Before reviewing
 1. Read `.claude/rules/web.md` — it is the review criteria.
 2. Get the change set: `git diff` and `git diff --staged` (or the range you were given), plus `git status` for new files. Read the full files that changed.
-3. Check `app/components/ui/` before accepting any new primitive.
+3. Read neighboring files of the same page or component directory to judge consistency with existing code.
+4. Check `app/components/ui/` before accepting any new primitive.
 
 ## What to check
-- **Blockers:** tokens or session data reaching the client or browser storage; user-visible strings outside i18n; ternaries or `else` in render; missing `readonly`; inline types; magic numbers; `any`; a component in the wrong directory; a recreated UI primitive.
+- Run `npm run lint:changed -- <base>` in `web/` (`HEAD` for uncommitted work, the target branch for a branch): each violation it reports is a blocker. Do not report lint rules by hand, nor violations on lines the change did not touch.
+- **Blockers:** a violation of the Authentication, i18n or Component placement sections of `web.md`; a recreated UI primitive.
 - **Correctness:** loader/action error handling, data fetched on the server vs client, accessibility of interactive elements.
-- **Suggestions:** descriptive type names, imports ordered external before `~/`.
+- **Suggestions:** the Types and values section of `web.md`; descriptive type names.
 - Run `npm run typecheck` in `web/`.
 
 ## Output
-List findings by severity — **BLOCKER**, **SUGGESTION**, **NITPICK** — each with `file:line`, the problem, and the fix. If nothing blocks, say "Approved" and list remaining notes.
+List findings by severity — **BLOCKER**, **SUGGESTION**, **NITPICK** — each with `file:line`, the problem, and the fix. If a finding is an architectural question beyond this change (wrong placement of a whole area, structural coupling), say it should be decided in a plan or a decision record (`docs/decisions/`) before fixing. If nothing blocks, say "Approved" and list remaining notes.

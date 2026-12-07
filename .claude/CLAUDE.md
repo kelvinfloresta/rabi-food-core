@@ -24,7 +24,7 @@ Comments carry the context of the code they sit on, for people and AI reading it
 - **Features:** plan first (plan mode), iterate on one plan, then implement. No spec/plan/tasks document hierarchy. In plan mode, ask only questions whose answer changes the plan; list the remaining assumptions explicitly in the plan instead of asking.
 - **Small changes and bugfixes:** implement directly.
 - **Product and architecture decisions** with lasting consequences (product rules and their reasons, feature boundaries, new infrastructure, cross-cutting patterns): record a short decision in `docs/decisions/` — see the template there.
-- **Before committing:** run the checks of the affected subproject (listed in its rules) and ask `api-reviewer` and `observability-reviewer` (for `api/`) or `web-reviewer` (for `web/`) for a review.
+- **Before committing:** run the checks of the affected subproject (listed in its rules) and ask `api-reviewer` (for `api/`) or `web-reviewer` (for `web/`) for a review.
 
 ## Where instructions live
 - `.claude/rules/` — conventions, scoped with `paths:` so they load only for matching files.
