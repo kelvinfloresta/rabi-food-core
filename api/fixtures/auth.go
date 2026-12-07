@@ -170,3 +170,19 @@ func (a *authFixture) SignUp(t *testing.T, input *SignUpInput) string {
 
 	return out.ID
 }
+
+// SignIn signs in through GoTrue, for the flows that need its refresh token.
+func (a *authFixture) SignIn(t *testing.T, email, password string) auth_usecases.TokenOutput {
+	t.Helper()
+
+	out := auth_usecases.TokenOutput{}
+	HTTP.DefaultClient(t).
+		POST("/auth/signin").
+		WithJSON(auth_usecases.SignInInput{Email: email, Password: password}).
+		Expect().Status(http.StatusOK).
+		JSON().Object().Decode(&out)
+
+	require.NotEmpty(t, out.RefreshToken)
+
+	return out
+}

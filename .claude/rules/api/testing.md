@@ -32,8 +32,8 @@ paths:
 
 ## Covered once, not per endpoint
 - Token failures: `Test_AuthIntegration_ProtectedRouteToken`.
-- Membership: fixtures sign owner/staff tokens directly, so it is tested in auth: `/auth/tenant/switch` is covered, `refresh-scoped` is not yet.
-- Missing `X-Tenant-ID` → 400 `MISSING_TENANT_ID`: not covered yet.
+- Membership: fixtures sign owner/staff tokens directly, so it is tested in auth (`Test_AuthIntegration_SwitchTenant`, `Test_AuthIntegration_RefreshScoped`).
+- Missing `X-Tenant-ID` → 400 `MISSING_TENANT_ID`: `Test_AuthIntegration_SelectedTenant`.
 
 ## Time
 - Compare instants with `.Equal()`, never `==`.

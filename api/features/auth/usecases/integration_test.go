@@ -4,8 +4,10 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Rabi-IT/rabi-food-core/features/auth/usecases"
 	"github.com/Rabi-IT/rabi-food-core/fixtures"
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
+	"github.com/Rabi-IT/rabi-food-core/libs/http/middlewares"
 
 	"github.com/stretchr/testify/suite"
 )
@@ -177,3 +179,138 @@ func (t *TestSuite) Test_AuthIntegration_RequestLog() {
 
 // foreignToken is a valid HS256 JWT signed with a key other than AUTH_SECRET.
 const foreignToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+
+func (t *TestSuite) Test_AuthIntegration_RefreshScoped() {
+	t.Run("should renew a member's token that acts as the tenant", func() {
+		tenant := fixtures.Tenant.Create(t.T(), &fixtures.TenantCreateInput{
+			Name:         "My Tenant",
+			UserName:     "Owner Name",
+			UserPhone:    "11999999999",
+			UserEmail:    "owner@email.com",
+			UserPassword: "password123",
+			UserTaxID:    "12345678901",
+		})
+		signedIn := fixtures.Auth.SignIn(t.T(), "owner@email.com", "password123")
+
+		scopedToken := fixtures.HTTP.DefaultClient(t.T()).POST("/auth/refresh-scoped").
+			WithJSON(usecases.RefreshScopedInput{RefreshToken: signedIn.RefreshToken, TenantID: tenant.ID}).
+			Expect().
+			Status(http.StatusOK).
+			JSON().Object().Value("accessToken").String().NotEmpty().Raw()
+
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: scopedToken})
+		ownerClient.GET("/tenant/me").
+			Expect().
+			Status(http.StatusOK).
+			JSON().Object().HasValue("id", tenant.ID)
+	})
+
+	t.Run("should not renew a token for a tenant the user is not a member of", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		fixtures.Auth.SignUp(t.T(), &fixtures.SignUpInput{
+			Email:    "outsider@email.com",
+			Password: "password123",
+			Name:     "Outsider",
+			Phone:    "11988888888",
+			TaxID:    "12345678901",
+		})
+		signedIn := fixtures.Auth.SignIn(t.T(), "outsider@email.com", "password123")
+
+		fixtures.HTTP.DefaultClient(t.T()).POST("/auth/refresh-scoped").
+			WithJSON(usecases.RefreshScopedInput{RefreshToken: signedIn.RefreshToken, TenantID: tenant.ID}).
+			Expect().
+			Status(http.StatusForbidden).
+			JSON().Object().HasValue("code", errs.ErrForbidden.Code)
+	})
+
+	t.Run("should return 401 INVALID_REFRESH_TOKEN for a refresh token GoTrue does not know", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+
+		fixtures.HTTP.DefaultClient(t.T()).POST("/auth/refresh-scoped").
+			WithJSON(usecases.RefreshScopedInput{RefreshToken: "unknown", TenantID: tenant.ID}).
+			Expect().
+			Status(http.StatusUnauthorized).
+			JSON().Object().HasValue("code", errs.ErrInvalidRefreshToken.Code)
+	})
+
+	t.Run("should return 400 VALIDATION_ERROR when tenantId is not a uuid", func() {
+		response := new(middlewares.ValidationErrorResponse)
+		fixtures.HTTP.DefaultClient(t.T()).POST("/auth/refresh-scoped").
+			WithJSON(usecases.RefreshScopedInput{RefreshToken: "any", TenantID: "not-a-uuid"}).
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Decode(response)
+
+		t.Len(response.Errors, 1)
+		t.Equal("tenantId", response.Errors[0].Field)
+		t.Equal("uuid", response.Errors[0].Tag)
+	})
+
+	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
+		fixtures.HTTP.DefaultClient(t.T()).POST("/auth/refresh-scoped").
+			WithHeader("Content-Type", "application/json").
+			WithText("{not json").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
+	})
+}
+
+// RequireSelectedTenant is shared by every customer route, so one route covers it.
+func (t *TestSuite) Test_AuthIntegration_SelectedTenant() {
+	t.Run("should return 400 MISSING_TENANT_ID when a customer route has no X-Tenant-ID", func() {
+		customer := fixtures.Auth.UserAuth(t.T(), "", "")
+
+		customerClient := fixtures.HTTP.NewClient(t.T(), customer)
+		customerClient.GET(fixtures.Product.URI+"catalog").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrMissingTenantID.Code)
+	})
+}
+
+func (t *TestSuite) Test_AuthIntegration_UserMe() {
+	t.Run("should update the session user's data and read it back", func() {
+		userID := fixtures.Auth.SignUp(t.T(), nil)
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
+
+		userClient.PATCH("/user/me").
+			WithJSON(usecases.PatchInput{Name: new("New Name"), City: new("Recife")}).
+			Expect().
+			Status(http.StatusNoContent)
+
+		userClient.GET("/user/me").
+			Expect().
+			Status(http.StatusOK).
+			JSON().Object().
+			ContainsSubset(map[string]any{"id": userID, "name": "New Name", "city": "Recife"})
+	})
+
+	t.Run("should return 400 VALIDATION_ERROR for an invalid email", func() {
+		userID := fixtures.Auth.SignUp(t.T(), nil)
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
+
+		response := new(middlewares.ValidationErrorResponse)
+		userClient.PATCH("/user/me").
+			WithJSON(map[string]string{"email": "not-an-email"}).
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Decode(response)
+
+		t.Len(response.Errors, 1)
+		t.Equal("email", response.Errors[0].Field)
+		t.Equal("email", response.Errors[0].Tag)
+	})
+
+	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
+		userID := fixtures.Auth.SignUp(t.T(), nil)
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
+
+		userClient.PATCH("/user/me").
+			WithHeader("Content-Type", "application/json").
+			WithText("{not json").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
+	})
+}

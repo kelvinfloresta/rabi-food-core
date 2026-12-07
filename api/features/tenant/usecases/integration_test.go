@@ -171,3 +171,73 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
 	})
 }
+
+func (t *TestSuite) Test_TenantIntegration_GetBySlug() {
+	t.Run("should find a tenant by its slug without signing in", func() {
+		tenant := fixtures.Tenant.Create(t.T(), &fixtures.TenantCreateInput{
+			Name:         "Padaria Central",
+			UserName:     "Owner Name",
+			UserPhone:    "11999999999",
+			UserEmail:    "owner@email.com",
+			UserPassword: "password123",
+			UserTaxID:    "12345678901",
+		})
+
+		fixtures.HTTP.DefaultClient(t.T()).GET(fixtures.Tenant.URI + "slug/padaria-central").
+			Expect().
+			Status(http.StatusOK).
+			JSON().Object().
+			ContainsSubset(map[string]any{"id": tenant.ID, "name": "Padaria Central", "slug": "padaria-central"})
+	})
+
+	t.Run("should return 404 TENANT_NOT_FOUND for an unknown slug", func() {
+		fixtures.HTTP.DefaultClient(t.T()).GET(fixtures.Tenant.URI+"slug/unknown").
+			Expect().
+			Status(http.StatusNotFound).
+			JSON().Object().HasValue("code", errs.ErrTenantNotFound.Code)
+	})
+}
+
+func (t *TestSuite) Test_TenantIntegration_PatchMe() {
+	t.Run("should rename the tenant of the token", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.PATCH(fixtures.Tenant.URI + "me").
+			WithJSON(map[string]string{"name": "New Name"}).
+			Expect().
+			Status(http.StatusOK)
+
+		t.Equal("New Name", fixtures.Tenant.GetMe(t.T(), tenantAuth.Token).Name)
+	})
+
+	t.Run("should return 403 FORBIDDEN for a customer", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		customer := fixtures.Auth.UserAuth(t.T(), tenant.ID, "")
+		ownerToken := fixtures.Auth.TenantOwnerToken(t.T(), tenant.UserID, tenant.ID)
+		before := fixtures.Tenant.GetMe(t.T(), ownerToken)
+
+		customerClient := fixtures.HTTP.NewClient(t.T(), customer)
+		customerClient.PATCH(fixtures.Tenant.URI+"me").
+			WithJSON(map[string]string{"name": "New Name"}).
+			Expect().
+			Status(http.StatusForbidden).
+			JSON().Object().HasValue("code", errs.ErrForbidden.Code)
+
+		t.Equal(before.Name, fixtures.Tenant.GetMe(t.T(), ownerToken).Name)
+	})
+
+	t.Run("should return 400 INVALID_BODY for a malformed body", func() {
+		tenant := fixtures.Tenant.Create(t.T(), nil)
+		tenantAuth := fixtures.Auth.TenantOwnerAuth(t.T(), tenant.ID, tenant.UserID)
+
+		ownerClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: tenantAuth.Token})
+		ownerClient.PATCH(fixtures.Tenant.URI+"me").
+			WithHeader("Content-Type", "application/json").
+			WithText("{not json").
+			Expect().
+			Status(http.StatusBadRequest).
+			JSON().Object().HasValue("code", errs.ErrInvalidBody.Code)
+	})
+}
