@@ -487,3 +487,173 @@ func (t *TestSuite) Test_SubscriptionIntegration_Delete() {
 			Status(http.StatusMethodNotAllowed)
 	})
 }
+
+func (t *TestSuite) Test_SubscriptionIntegration_Checkout() {
+	t.Run("should create one subscription with every product, charged once", func() {
+		t.T().Skip("Pending: one subscription per checkout")
+	})
+
+	t.Run("should store each product's unit price and discounts as sold, unchanged by later catalog changes", func() {
+		t.T().Skip("Pending: one subscription per checkout")
+	})
+
+	t.Run("should return the existing subscription when the same checkout key is retried", func() {
+		t.T().Skip("Pending: one subscription per checkout")
+	})
+
+	t.Run("should answer 409 when another user sends an existing checkout key", func() {
+		t.T().Skip("Pending: one subscription per checkout")
+	})
+
+	t.Run("should reject a checkout key that is not a UUIDv7 or whose time is out of tolerance", func() {
+		t.T().Skip("Pending: one subscription per checkout")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_CancelItem() {
+	t.Run("should keep the subscription active with the remaining products", func() {
+		t.T().Skip("Pending: cancel one product")
+	})
+
+	t.Run("should record who cancelled the product, customer or tenant, and when in the history", func() {
+		t.T().Skip("Pending: cancel one product")
+	})
+
+	t.Run("should take the product out of deliveries whose cutoff has not passed", func() {
+		t.T().Skip("Pending: cancel one product")
+	})
+
+	t.Run("should keep the product in deliveries whose cutoff has passed", func() {
+		t.T().Skip("Pending: cancel one product")
+	})
+
+	t.Run("should let only the subscription's customer or its tenant cancel a product", func() {
+		t.T().Skip("Pending: cancel one product")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_ChangeItems() {
+	t.Run("should swap a product with no extra charge, turning the old one's credit into deliveries of the new one at its current price", func() {
+		t.T().Skip("Pending: change products and schedule")
+	})
+
+	t.Run("should apply a change from the first delivery whose cutoff has not passed", func() {
+		t.T().Skip("Pending: change products and schedule")
+	})
+
+	t.Run("should change the schedule without changing how many deliveries were paid", func() {
+		t.T().Skip("Pending: change products and schedule")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_Extension() {
+	t.Run("should compute a cancelled product's credit from its net value as sold, discounts included, times the undelivered cycles", func() {
+		t.T().Skip("Pending: credit and extension")
+	})
+
+	t.Run("should extend the remaining products with the credit instead of refunding it", func() {
+		t.T().Skip("Pending: credit and extension")
+	})
+
+	t.Run("should round up to one more delivery when the missing amount is within the tenant's tolerance", func() {
+		t.T().Skip("Pending: credit and extension")
+	})
+
+	t.Run("should show the amount lost and ask for confirmation when it cannot round up", func() {
+		t.T().Skip("Pending: credit and extension")
+	})
+
+	t.Run("should offer another product to absorb the leftover, never with more deliveries than remain", func() {
+		t.T().Skip("Pending: credit and extension")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_Refund() {
+	t.Run("should refund only the cancelled product's net value of the undelivered cycles", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should let the customer get the money back within 7 days of the first delivery", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should let the customer get the money back after 7 days as the last step, after the alternatives", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should let the customer choose refund, swap or extension when the tenant cancels a product", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should record the refund as pending in the same transaction that cancels the product", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should send each refund to the provider with its own idempotency key, so a retry never refunds twice", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should keep refund_pending while another refund is not confirmed", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+
+	t.Run("should ignore a repeated refund confirmation from the provider, also when two arrive at once", func() {
+		t.T().Skip("Pending: partial refund of the single charge")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_TenantChanges() {
+	t.Run("should keep delivering a product taken off sale to its current subscribers", func() {
+		t.T().Skip("Pending: tenant changes")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_Deliveries() {
+	t.Run("should record the products of each delivery, so a later change never rewrites a past one", func() {
+		t.T().Skip("Pending: deliveries")
+	})
+
+	t.Run("should decrement remaining cycles only when a delivery is generated", func() {
+		t.T().Skip("Pending: deliveries")
+	})
+
+	t.Run("should schedule deliveries in the tenant's timezone", func() {
+		t.T().Skip("Pending: deliveries")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_Pause() {
+	t.Run("should pause one product without pausing the others of the checkout", func() {
+		t.T().Skip("Pending: pause")
+	})
+
+	t.Run("should record pause and resume in the history", func() {
+		t.T().Skip("Pending: pause")
+	})
+
+	t.Run("should create no deliveries while paused and move the end of the subscription", func() {
+		t.T().Skip("Pending: pause")
+	})
+}
+
+func (t *TestSuite) Test_SubscriptionIntegration_Renewal() {
+	t.Run("should renew as a new subscription linked to the previous one, charged once", func() {
+		t.T().Skip("Pending: renewal")
+	})
+
+	t.Run("should renew when the first product ends, adding cycles to the others up to the same end date", func() {
+		t.T().Skip("Pending: renewal")
+	})
+
+	t.Run("should renew with the same cycles, charging all of them at once", func() {
+		t.T().Skip("Pending: renewal")
+	})
+
+	t.Run("should renew with the current catalog prices and discounts", func() {
+		t.T().Skip("Pending: renewal")
+	})
+
+	t.Run("should notify the customer of a new price before renewing, with the option to cancel", func() {
+		t.T().Skip("Pending: renewal")
+	})
+}

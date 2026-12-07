@@ -1,6 +1,6 @@
 # 002. A assinatura é um compromisso; cancelamento e reembolso
 
-- Status: Aceita
+- Status: Substituída pela 012
 - Data: 2026-05-01
 
 ## Contexto

@@ -32,7 +32,7 @@ Agrupadas pelo caminho do cliente: como chega, como compra, de quem são os dado
 - [011 Excluir uma categoria nunca tira produtos da vitrine](decisions/011-deleted-category-keeps-products-on-vitrine.md)
 
 **Compra**
-- [002 A assinatura é um compromisso; cancelamento e reembolso](decisions/002-subscription-commitment-and-cancellation.md)
+- [012 Assinatura: uma compra, cancelamento por produto e reembolso como último recurso](decisions/012-subscription-checkout-cancellation-and-refund.md)
 - [004 A tela de resumo é onde a confiança é construída](decisions/004-summary-screen-builds-trust.md)
 - [005 A venda avulsa complementa a assinatura](decisions/005-one-off-sales-complement-subscriptions.md)
 
@@ -45,4 +45,5 @@ Agrupadas pelo caminho do cliente: como chega, como compra, de quem são os dado
 - [008 Receita unificada para análise](decisions/008-unified-revenue-for-analysis.md)
 
 **Substituídas**
+- [002 A assinatura é um compromisso; cancelamento e reembolso](decisions/002-subscription-commitment-and-cancellation.md) — pela 012
 - [003 Duas portas de entrada: landing page e vitrine](decisions/003-landing-and-vitrine-entry-points.md) — pela 006
