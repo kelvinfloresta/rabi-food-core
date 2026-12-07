@@ -93,13 +93,11 @@ tasks:
       - go run gotest.tools/gotestsum@{{.GOTESTSUM_VERSION}} --format testname -- ./... {{.CLI_ARGS}}
     silent: false
 
-  # Runs one suite method or subtest, e.g.:
-  #   task test:one FEATURE=category RUN=Test_CategoryIntegration_Create/should_be_able_to_create
-  # The editor's run button cannot target a testify subtest: it filters by "(*TestSuite).Method", a name
-  # no test has, and go test answers "no tests to run". The real path is <TestFunc>/<Method>/<t.Run name>
-  # (spaces as underscores); the leading "/" matches any TestFunc.
-  test:one:
-    desc: "Run one integration test method or subtest (FEATURE=<feature> RUN=<Method>[/<subtest>])"
+  # Runs one subtest, which the editor's run button cannot target in a testify suite: it filters by
+  # "(*TestSuite).Method/...", a name no test has, so go test answers "no tests to run".
+  #   task test:subtest FEATURE=category RUN=Test_CategoryIntegration_Create/should_be_able_to_create
+  test:subtest:
+    desc: "Run one integration subtest (FEATURE=<feature> RUN=<Method>/<subtest, spaces as _>)"
     dir: api
     env:
       TZ: America/Sao_Paulo
