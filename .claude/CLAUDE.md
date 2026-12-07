@@ -2,6 +2,8 @@
 
 Multi-tenant subscription food ordering platform.
 
+**Not live yet.** No real users. The AWS environment called "production" (workflows, resource names) is a rehearsal for deploys, migrations and load tests, and holds only test data: its data can be dropped, and schema changes still edit the `create` migrations (`.claude/rules/api/database.md`). Update this paragraph at go-live.
+
 - `api/` — Go backend.
 - `web/` — React Router SSR frontend.
 - `infra/` — local dev environment (`task db`) and Terraform.
@@ -11,10 +13,15 @@ Multi-tenant subscription food ordering platform.
 Code, comments, technical documentation (READMEs, `.claude/`) and commit messages are in English. Product documents in `docs/` (product context, market analysis, decisions) are in Portuguese (pt-BR), so the product owner can read them without translating.
 
 ## Comments
-Comments state the purpose of the code. Leave out what can change while the purpose stays the same (other components, endpoints, status codes, file names, current limitations) and rules already in `.claude/rules/`: those details go stale and mislead.
+Comments carry the context of the code they sit on, for people and AI reading it.
+- Comment only the why the code cannot show: an unusual business rule, a workaround, a hidden dependency, what breaks if it is removed. Skip what the code already shows, including a comment that restates the name.
+- Write it to stay true as long as the code does: leave out the surroundings or today's state (who calls it, where it lives, what is missing). Keep a concrete detail (a header, a status code, an external service) only when the reason depends on it.
+- When changing code, update or remove its comment: a stale comment misleads more than none.
+- Never invent a reason: if it is unclear, ask before writing the comment.
+- Context about one piece of code goes in its comment; conventions that span many files go in `.claude/rules/`, and neither repeats the other.
 
 ## How we work
-- **Features:** plan first (plan mode), iterate on one plan, then implement. No spec/plan/tasks document hierarchy.
+- **Features:** plan first (plan mode), iterate on one plan, then implement. No spec/plan/tasks document hierarchy. In plan mode, ask only questions whose answer changes the plan; list the remaining assumptions explicitly in the plan instead of asking.
 - **Small changes and bugfixes:** implement directly.
 - **Product and architecture decisions** with lasting consequences (product rules and their reasons, feature boundaries, new infrastructure, cross-cutting patterns): record a short decision in `docs/decisions/` — see the template there.
 - **Before committing:** run the checks of the affected subproject (listed in its rules) and ask `api-reviewer` and `observability-reviewer` (for `api/`) or `web-reviewer` (for `web/`) for a review.
