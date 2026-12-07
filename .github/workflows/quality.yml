@@ -41,6 +41,35 @@ jobs:
           reporter: github-pr-review
           fail_level: any
 
+  web-lint:
+    name: runner / eslint
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          # The lint compares against the merge base with the target branch.
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: 'web/.nvmrc'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint changed lines
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: npm run lint:changed -- "$BASE_REF"
+
   security:
     name: runner / gosec
     runs-on: ubuntu-24.04

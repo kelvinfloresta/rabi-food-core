@@ -1,16 +1,18 @@
-import { useLoaderData, useRouteLoaderData, Link } from "react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import type { Route } from "./+types/storefront-page"
-import { resolveTenant } from "~/lib/tenant.server"
-import { apiClient } from "~/lib/api.server"
-import { getAccessToken } from "~/lib/session.server"
-import type { SubscriptionConfig, AccountProfile } from "~/components/subscription/types"
-import { CategoryBar } from "~/routes/storefront/_components/category-bar"
-import { useScrollSpy } from "~/routes/storefront/_components/use-scroll-spy"
+import { Link, useLoaderData, useRouteLoaderData } from "react-router"
+
+import { BOTTOM_NAV_HEIGHT, BottomNav } from "~/components/bottom-nav"
 import { ProductSheet } from "~/components/subscription/product-sheet"
 import SubscriptionDrawer from "~/components/subscription/subscription-drawer"
-import { BottomNav, BOTTOM_NAV_HEIGHT } from "~/components/bottom-nav"
+import type { AccountProfile, SubscriptionConfig } from "~/components/subscription/types"
+import { apiClient } from "~/lib/api.server"
+import { getAccessToken } from "~/lib/session.server"
+import { resolveTenant } from "~/lib/tenant.server"
+import { CategoryBar } from "~/routes/storefront/_components/category-bar"
+import { useScrollSpy } from "~/routes/storefront/_components/use-scroll-spy"
+
+import type { Route } from "./+types/storefront-page"
 import InstitutionalPage from "./institutional-page"
 
 type Product = {
@@ -36,7 +38,7 @@ type CatalogResponse = {
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const tenant = await resolveTenant(request)
-  if (!tenant) return { tenant: null, categories: [] as Category[], products: [] as Product[], config: null, isLoggedIn: false }
+  if (!tenant) return { tenant: null, categories: [] as Category[], products: [] as Product[], config: null, isLoggedIn: false, stripePublishableKey: "", userName: null }
 
   const api = apiClient(tenant.id)
   const token = getAccessToken(context)
@@ -63,10 +65,15 @@ function formatPrice(cents: number): string {
 }
 
 export default function StorefrontHome() {
-  const { tenant, categories, products, config, isLoggedIn, stripePublishableKey } = useLoaderData<typeof loader>()
-  const { t } = useTranslation()
+  const { tenant } = useLoaderData<typeof loader>()
   if (!tenant) return <InstitutionalPage />
 
+  return <StorefrontCatalog />
+}
+
+function StorefrontCatalog() {
+  const { categories, products, config, isLoggedIn, stripePublishableKey } = useLoaderData<typeof loader>()
+  const { t } = useTranslation()
   const layout = useRouteLoaderData("routes/storefront/layout") as { tenant: { name: string } }
   const [bottomPadding, setBottomPadding] = useState(0)
   const [detailProduct, setDetailProduct] = useState<Product | null>(null)

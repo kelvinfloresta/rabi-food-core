@@ -57,6 +57,20 @@ tasks:
       - golangci-lint run --fix --timeout 5m
     silent: false
 
+  web:lint:
+    desc: "Lint the web lines changed since a base: task web:lint -- <base> (default HEAD)"
+    dir: web
+    cmds:
+      - npm run lint:changed -- {{.CLI_ARGS | default "HEAD"}}
+    silent: false
+
+  web:typecheck:
+    desc: "Type-check the web app"
+    dir: web
+    cmds:
+      - npm run typecheck
+    silent: false
+
   docs:
     desc: "Generate API documentation using swaggo"
     dir: api

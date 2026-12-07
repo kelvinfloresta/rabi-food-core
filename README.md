@@ -106,6 +106,8 @@ Every email sent locally by GoTrue (sign-in OTP codes included) is captured by M
 | `task migrate-status` | Show migration status |
 | `task migrate-down` | Rollback last migration |
 | `task lint` | Run golangci-lint |
+| `task web:lint` | Lint the web lines changed since a base (`-- <base>`, default `HEAD`) |
+| `task web:typecheck` | Type-check the web app |
 | `task docs` | Generate Swagger docs |
 | `task mockgen` | Generate mocks |
 | `task clean_docker` | Prune all Docker resources |
