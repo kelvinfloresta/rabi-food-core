@@ -15,7 +15,8 @@ import (
 // ALB health check timeout (5s by default).
 const healthCheckTimeout = 2 * time.Second
 
-// HealthCheck verifies the services the API cannot operate without.
+// HealthCheck verifies the services the API cannot operate without. Third-party services (e.g. Stripe)
+// stay out: the load balancer would drain every task during their outage.
 type HealthCheck struct {
 	db   *database.PgxAdapter
 	auth auth_gateway.AuthGateway

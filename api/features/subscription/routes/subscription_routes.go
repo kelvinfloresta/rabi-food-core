@@ -13,6 +13,7 @@ func Subscription(app *fiber.App, c *controller.SubscriptionController) {
 	route := app.Group("/subscription")
 	route.Get("/config", middlewares.RequireSelectedTenant, c.GetConfig)
 	// Called by the payment provider, which sends no tenant: the subscription identifies it.
+	// Stripe has this path registered by infra/terraform/stripe.tf: change both together.
 	route.Post("/webhook/payment-received", c.OnPaymentReceived)
 }
 

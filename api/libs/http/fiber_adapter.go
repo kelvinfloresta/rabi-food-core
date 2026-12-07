@@ -73,7 +73,10 @@ func New(
 	api.
 		Use(cors.New()).
 		Use(requestid.New()).
+		// Requests to unregistered paths are not counted, by design.
 		Use(prom.Middleware).
+		// Right after the metrics middleware, so metrics count the status the client receives instead of a
+		// 500 for every error that is not a *fiber.Error.
 		Use(middlewares.RespondError).
 		Use(middlewares.Logging())
 
