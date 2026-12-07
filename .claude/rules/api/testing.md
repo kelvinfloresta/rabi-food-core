@@ -13,7 +13,6 @@ paths:
 ## Integration tests
 - Copy the suite and request style from `features/order/usecases/integration_test.go`; reuse `fixtures/` before writing new helpers.
 - Write every case inside `t.Run`: the database is cleaned only before subtests (`SetupSubTest`).
-- Run one subtest with `task test:subtest T="<Method> <t.Run name>"`: the editor's run button cannot target a suite's subtest.
 - Each package starts its own Postgres and GoTrue (`fixtures/environment.go`); configuration is set there, never read from `.env`.
 
 ## Fixtures
