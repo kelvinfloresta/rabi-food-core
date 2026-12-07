@@ -27,7 +27,13 @@ type ChargeOutput struct {
 }
 
 func (c *PaymentCase) Charge(ctx context.Context, input ChargeInput) (ChargeOutput, error) {
-	sub, err := c.subscriptionCase.GetByID(ctx, subscription_gateway.GetByIDFilter{ID: input.SubscriptionID})
+	logger.GetWideEvent(ctx).SetSubscriptionID(input.SubscriptionID)
+
+	sub, err := c.subscriptionCase.GetByID(ctx, subscription_gateway.GetByIDFilter{
+		ID:       input.SubscriptionID,
+		UserID:   input.UserID,
+		TenantID: input.TenantID,
+	})
 	if err != nil {
 		return ChargeOutput{}, err
 	}

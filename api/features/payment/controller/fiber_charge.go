@@ -2,6 +2,7 @@ package payment_controller
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/Rabi-IT/rabi-food-core/app_context"
@@ -23,18 +24,19 @@ type chargeResponse struct {
 }
 
 func (c *PaymentController) Charge(ctx *fiber.Ctx) error {
+	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "payment-charge"
+
 	var body chargeBody
 	if err := ctx.BodyParser(&body); err != nil {
-		return ctx.Status(http.StatusBadRequest).SendString("invalid body")
+		return fmt.Errorf("%w: %w", errs.ErrInvalidBody, err)
 	}
 
 	if err := validator.V.Struct(body); err != nil {
 		return err
 	}
 
-	uctx := ctx.UserContext()
 	session := app_context.GetSession(uctx)
-	logger.GetWideEvent(uctx).Event = "payment-charge"
 
 	out, err := c.usecase.Charge(uctx, payment_usecases.ChargeInput{
 		SubscriptionID: body.SubscriptionID,
