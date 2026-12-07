@@ -49,7 +49,7 @@ func (g *PgxProductGatewayAdapter) Patch(ctx context.Context, filter PatchFilter
 		return false, fmt.Errorf("%w: %w", errs.ErrProductPatchFailed, err)
 	}
 
-	tag, err := g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	tag, err := g.DB.Pool.Exec(ctx, sql, args...)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", errs.ErrProductPatchFailed, err)
 	}

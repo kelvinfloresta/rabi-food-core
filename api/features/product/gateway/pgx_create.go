@@ -31,7 +31,7 @@ func (g *PgxProductGatewayAdapter) Create(ctx context.Context, input CreateInput
 		return "", fmt.Errorf("%w: %w", errs.ErrProductCreateFailed, err)
 	}
 
-	_, err = g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	_, err = g.DB.Pool.Exec(ctx, sql, args...)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errs.ErrProductCreateFailed, err)
 	}

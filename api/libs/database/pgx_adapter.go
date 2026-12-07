@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/Rabi-IT/rabi-food-core/config"
@@ -38,6 +39,9 @@ func (g *PgxAdapter) Connect(ctx context.Context) error {
 	}
 
 	poolConfig.AfterConnect = scanTimestamptzInUTC
+	// Bounds every statement, including work outside a request, which has no deadline of its own.
+	statementTimeout := strconv.FormatInt(config.DBStatementTimeout.Milliseconds(), 10)
+	poolConfig.ConnConfig.RuntimeParams["statement_timeout"] = statementTimeout
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {

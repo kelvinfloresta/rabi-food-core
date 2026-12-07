@@ -26,7 +26,7 @@ func (g *PgxOrderGatewayAdapter) Create(ctx context.Context, input CreateInput) 
 		return "", err
 	}
 
-	_, err = g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	_, err = g.DB.Pool.Exec(ctx, sql, args...)
 
 	return id, err
 }

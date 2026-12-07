@@ -24,7 +24,7 @@ func (g *PgxCategoryGatewayAdapter) Delete(ctx context.Context, filter DeleteFil
 		return false, fmt.Errorf("%w: %w", errs.ErrCategoryDeleteFailed, err)
 	}
 
-	tag, err := g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	tag, err := g.DB.Pool.Exec(ctx, sql, args...)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", errs.ErrCategoryDeleteFailed, err)
 	}

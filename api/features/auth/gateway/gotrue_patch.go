@@ -79,7 +79,7 @@ func (g *GoTrueGatewayAdapter) Patch(ctx context.Context, id string, input Patch
 		return false, fmt.Errorf("%w: %w", errs.ErrAuthUserPatchFailed, err)
 	}
 
-	tag, err := g.db.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	tag, err := g.db.Pool.Exec(ctx, sql, args...)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", errs.ErrAuthUserPatchFailed, err)
 	}

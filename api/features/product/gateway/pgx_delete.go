@@ -24,7 +24,7 @@ func (g *PgxProductGatewayAdapter) Delete(ctx context.Context, filter DeleteFilt
 		return false, err
 	}
 
-	tag, err := g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	tag, err := g.DB.Pool.Exec(ctx, sql, args...)
 
 	return tag.RowsAffected() > 0, err
 }

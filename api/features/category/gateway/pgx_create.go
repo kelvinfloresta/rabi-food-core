@@ -20,7 +20,7 @@ func (g *PgxCategoryGatewayAdapter) Create(ctx context.Context, input CreateInpu
 		return "", err
 	}
 
-	_, err = g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	_, err = g.DB.Pool.Exec(ctx, sql, args...)
 
 	return id, err
 }

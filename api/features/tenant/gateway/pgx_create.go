@@ -34,15 +34,13 @@ func (g *PgxTenantGatewayAdapter) Create(ctx context.Context, input CreateInput)
 		return "", fmt.Errorf("%w: build member insert: %w", errs.ErrTenantMemberCreateFailed, err)
 	}
 
-	wctx := context.WithoutCancel(ctx)
-
-	tx, err := g.DB.Pool.Begin(wctx)
+	tx, err := g.DB.Pool.Begin(ctx)
 	if err != nil {
 		return "", fmt.Errorf("%w: begin: %w", errs.ErrTenantCreateFailed, err)
 	}
 	defer tx.Rollback(context.Background())
 
-	_, err = tx.Exec(wctx, tenantSQL, tenantArgs...)
+	_, err = tx.Exec(ctx, tenantSQL, tenantArgs...)
 	if errs.IsUniqueViolation(err) {
 		return "", fmt.Errorf("%w: %w", errs.ErrTenantSlugTaken, err)
 	}
@@ -50,12 +48,12 @@ func (g *PgxTenantGatewayAdapter) Create(ctx context.Context, input CreateInput)
 		return "", fmt.Errorf("%w: insert tenant: %w", errs.ErrTenantCreateFailed, err)
 	}
 
-	_, err = tx.Exec(wctx, memberSQL, memberArgs...)
+	_, err = tx.Exec(ctx, memberSQL, memberArgs...)
 	if err != nil {
 		return "", fmt.Errorf("%w: insert member: %w", errs.ErrTenantMemberCreateFailed, err)
 	}
 
-	err = tx.Commit(wctx)
+	err = tx.Commit(ctx)
 	if err != nil {
 		return "", fmt.Errorf("%w: commit: %w", errs.ErrTenantCreateFailed, err)
 	}

@@ -28,7 +28,7 @@ func (g *PgxCategoryGatewayAdapter) Patch(ctx context.Context, filter PatchFilte
 		return false, err
 	}
 
-	tag, err := g.DB.Pool.Exec(context.WithoutCancel(ctx), sql, args...)
+	tag, err := g.DB.Pool.Exec(ctx, sql, args...)
 
 	return tag.RowsAffected() > 0, err
 }

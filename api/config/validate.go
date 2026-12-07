@@ -9,6 +9,7 @@ var (
 	ErrMissingSetting  = errors.New("required setting is missing")
 	ErrShortAuthSecret = errors.New("AUTH_SECRET is too short")
 	ErrUnknownEnv      = errors.New("ENV must be development, production or test")
+	ErrInvalidDuration = errors.New("setting is not a positive duration")
 )
 
 // minAuthSecretLength is the shortest secret accepted for signing HS256 tokens.
@@ -27,6 +28,7 @@ func Validate() error {
 		{"STRIPE_WEBHOOK_SECRET", StripeWebhookSecret},
 	})
 	errs = append(errs, ValidateDatabase())
+	errs = append(errs, invalidSettings...)
 
 	if AuthSecret != "" && len(AuthSecret) < minAuthSecretLength {
 		errs = append(errs, fmt.Errorf("%w: at least %d characters", ErrShortAuthSecret, minAuthSecretLength))

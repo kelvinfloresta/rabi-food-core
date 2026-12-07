@@ -51,6 +51,9 @@ func New(
 	api := fiber.New(fiber.Config{
 		Immutable:    true,
 		ErrorHandler: middlewares.ErrorHandler,
+		ReadTimeout:  config.RequestTimeout,
+		WriteTimeout: config.RequestTimeout,
+		IdleTimeout:  config.IdleTimeout,
 	})
 
 	jwtMiddleware := jwtware.New(jwtware.Config{
@@ -78,7 +81,8 @@ func New(
 		// Right after the metrics middleware, so metrics count the status the client receives instead of a
 		// 500 for every error that is not a *fiber.Error.
 		Use(middlewares.RespondError).
-		Use(middlewares.Logging())
+		Use(middlewares.Logging()).
+		Use(middlewares.Deadline(config.RequestTimeout))
 
 	if !config.Env.IsProduction() {
 		api.Static("/docs", "./libs/docs")

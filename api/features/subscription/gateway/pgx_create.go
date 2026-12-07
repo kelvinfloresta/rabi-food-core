@@ -54,7 +54,7 @@ func (g *PgxSubscriptionGatewayAdapter) BulkCreate(ctx context.Context, inputs [
 		return nil, err
 	}
 
-	rows, err := g.DB.Pool.Query(context.WithoutCancel(ctx), sql, args...)
+	rows, err := g.DB.Pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
