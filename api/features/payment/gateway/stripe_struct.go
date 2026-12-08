@@ -13,6 +13,9 @@ type StripePaymentGatewayAdapter struct {
 
 func NewStripe(auth auth_gateway.AuthGateway) PaymentGateway {
 	stripe.EnableTelemetry = false
+	// The client prints every error response whole, billing details included; the wide event already logs the
+	// failure.
+	stripe.DefaultLeveledLogger = &stripe.LeveledLogger{Level: stripe.LevelNull}
 
 	return &StripePaymentGatewayAdapter{
 		sc:   stripe.NewClient(config.StripeSecretKey),

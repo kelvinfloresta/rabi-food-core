@@ -197,6 +197,8 @@ func configure(ctx context.Context, env *environment) error {
 	config.GoTrueServiceKey = serviceKey
 	config.AuthSecret = testAuthSecret
 	config.StripeWebhookSecret = "whsec_integration_test"
+	// No key, even if the machine has one: a test that reaches Stripe fails instead of using someone's account.
+	config.StripeSecretKey = ""
 	config.ApiPort = apiPort
 
 	apiHost = "localhost:" + apiPort

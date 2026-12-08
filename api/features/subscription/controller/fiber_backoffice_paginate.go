@@ -4,6 +4,7 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/features/subscription"
 	g "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	"github.com/Rabi-IT/rabi-food-core/libs/database"
+	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -29,6 +30,7 @@ func (c *SubscriptionController) BackofficePaginate(ctx *fiber.Ctx) error {
 	}
 
 	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "paginate-subscriptions-backoffice"
 
 	paginate := database.PaginateInput{
 		Page:     ctx.QueryInt("Page", database.DefaultPage),

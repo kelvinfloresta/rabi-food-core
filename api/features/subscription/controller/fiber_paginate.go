@@ -4,6 +4,7 @@ import (
 	"github.com/Rabi-IT/rabi-food-core/app_context"
 	g "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	"github.com/Rabi-IT/rabi-food-core/libs/database"
+	"github.com/Rabi-IT/rabi-food-core/libs/logger"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -20,6 +21,7 @@ import (
 // @Router /subscription/ [get].
 func (c *SubscriptionController) Paginate(ctx *fiber.Ctx) error {
 	uctx := ctx.UserContext()
+	logger.GetWideEvent(uctx).Event = "paginate-subscriptions"
 	session := app_context.GetSession(uctx)
 
 	// Tenant staff see every subscription of their tenant; anyone else only their own, since
