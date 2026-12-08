@@ -176,13 +176,23 @@
   "subscriptions": {
     "title": "My Subscriptions",
     "empty": "You don't have any subscriptions yet.",
-    "perDelivery": "per delivery",
     "cancelRenewal": "Cancel renewal",
     "remainingCycles": "{{remaining}} of {{total}} deliveries",
     "status": {
       "active": "Active",
       "cancelled": "Cancelled",
-      "unknown": "Ended"
+      "pendingPayment": "Awaiting payment",
+      "expired": "Expired"
+    },
+    "loadError": "We could not load your subscriptions. Please try again shortly.",
+    "purchaseTotal": "Purchase total",
+    "product": "{{quantity}}× {{name}}",
+    "ended": "Ended",
+    "paymentDeclined": "The payment was declined and nothing was charged. If you still want the basket, subscribe again. This one expires 24 hours after it was created.",
+    "paymentPending": "We are waiting for the payment to be confirmed. Deliveries start after that.",
+    "itemStatus": {
+      "paused": "Paused",
+      "cancelled": "Cancelled"
     }
   },
   "account": {
@@ -241,6 +251,10 @@
     "processing": "Processing payment…",
     "processingHint": "This may take a few seconds.",
     "errorGeneric": "Unable to process payment. Please try again.",
-    "requires3ds": "Your bank requested additional verification."
+    "requires3ds": "Your bank requested additional verification.",
+    "declined": "Your card was declined and nothing was charged. Check the details or try another card.",
+    "alreadyProcessed": "This purchase was already processed. See its status in My Subscriptions.",
+    "checkoutExpired": "This purchase was left open for too long. Check My Subscriptions to see whether it went through before trying again.",
+    "autoRenewNotice": "The subscription renews automatically when the deliveries end, at the prices and discounts of that time. We let you know before, and you can cancel the renewal whenever you want."
   }
 }

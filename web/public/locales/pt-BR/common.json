@@ -176,13 +176,23 @@
   "subscriptions": {
     "title": "Minhas Assinaturas",
     "empty": "Você ainda não tem assinaturas.",
-    "perDelivery": "por entrega",
     "cancelRenewal": "Cancelar renovação",
     "remainingCycles": "{{remaining}} de {{total}} entregas",
     "status": {
       "active": "Ativa",
       "cancelled": "Cancelada",
-      "unknown": "Encerrada"
+      "pendingPayment": "Aguardando pagamento",
+      "expired": "Expirada"
+    },
+    "loadError": "Não foi possível carregar suas assinaturas. Tente novamente em instantes.",
+    "purchaseTotal": "Total da compra",
+    "product": "{{quantity}}× {{name}}",
+    "ended": "Encerradas",
+    "paymentDeclined": "O pagamento foi recusado e nada foi cobrado. Se ainda quiser a cesta, faça uma nova assinatura. Esta expira 24 horas depois de criada.",
+    "paymentPending": "Estamos aguardando a confirmação do pagamento. As entregas começam depois dela.",
+    "itemStatus": {
+      "paused": "Pausado",
+      "cancelled": "Cancelado"
     }
   },
   "account": {
@@ -241,6 +251,10 @@
     "processing": "Processando pagamento…",
     "processingHint": "Isso pode levar alguns segundos.",
     "errorGeneric": "Não foi possível processar o pagamento. Tente novamente.",
-    "requires3ds": "Seu banco solicitou verificação adicional."
+    "requires3ds": "Seu banco solicitou verificação adicional.",
+    "declined": "O cartão foi recusado e nada foi cobrado. Confira os dados ou tente com outro cartão.",
+    "alreadyProcessed": "Esta compra já foi processada. Veja a situação dela em Minhas Assinaturas.",
+    "checkoutExpired": "Esta compra ficou aberta por muito tempo. Confira em Minhas Assinaturas se ela foi concluída antes de tentar de novo.",
+    "autoRenewNotice": "A assinatura renova automaticamente quando as entregas terminam, com os preços e descontos da época. Avisamos você antes, e dá para cancelar a renovação quando quiser."
   }
 }
