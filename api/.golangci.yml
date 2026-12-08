@@ -15,6 +15,7 @@ linters:
     - gosmopolitan
     - gochecknoglobals
     - gochecknoinits
+    - gomodguard # deprecated: gomodguard_v2 replaces it, already on through `default: all`
     - funlen
     - exhaustruct
     - noctx

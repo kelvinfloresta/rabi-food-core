@@ -80,18 +80,15 @@ func Logging() fiber.Handler {
 // classifyStatus mirrors the ErrorHandler logic to determine the HTTP status
 // that will be sent to the client, without allocating or mutating the response.
 func classifyStatus(err error) int {
-	var validationErr validator.ValidationErrors
-	if errors.As(err, &validationErr) {
+	if _, ok := errors.AsType[validator.ValidationErrors](err); ok {
 		return fiber.StatusBadRequest
 	}
 
-	var apiErr *errs.ApiError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*errs.ApiError](err); ok {
 		return apiErr.Status
 	}
 
-	var fiberErr *fiber.Error
-	if errors.As(err, &fiberErr) {
+	if fiberErr, ok := errors.AsType[*fiber.Error](err); ok {
 		return fiberErr.Code
 	}
 
@@ -101,13 +98,11 @@ func classifyStatus(err error) int {
 // classifyCode mirrors the ErrorHandler logic to determine the error code sent to the client.
 // It feeds the error.type log field, which must stay low-cardinality: never put IDs or messages in it.
 func classifyCode(err error) string {
-	var validationErr validator.ValidationErrors
-	if errors.As(err, &validationErr) {
+	if _, ok := errors.AsType[validator.ValidationErrors](err); ok {
 		return codeValidationError
 	}
 
-	var apiErr *errs.ApiError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*errs.ApiError](err); ok {
 		return apiErr.Code
 	}
 

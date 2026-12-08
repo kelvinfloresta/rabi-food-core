@@ -14,7 +14,7 @@ var (
 
 func init() {
 	V.RegisterTagNameFunc(func(fld reflect.StructField) string {
-		name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0] //nolint:mnd
+		name, _, _ := strings.Cut(fld.Tag.Get("json"), ",")
 
 		if name == "-" {
 			// Explicitly ignored field.
