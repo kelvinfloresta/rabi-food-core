@@ -28,7 +28,7 @@ type OtpActionResult =
   | { intent: string; error: string }
 
 type SubscribeAndChargeResult =
-  | { ok: true; subscriptionIds: readonly string[] }
+  | { ok: true }
   | { ok: true; requiresAction: true; clientSecret: string }
   | { error: string }
 
@@ -47,6 +47,18 @@ const NUMERIC_STEPS = [1, 2, 3, 4, 5, 6] as const
 
 // Returned by the /subscribe action when the session expired and could not be renewed server-side
 const UNAUTHENTICATED = "UNAUTHENTICATED"
+
+// Another user already used the checkout key.
+const CHECKOUT_KEY_CONFLICT = "CHECKOUT_KEY_CONFLICT"
+// The API only accepts keys created in the last few hours.
+const INVALID_CHECKOUT_KEY = "INVALID_CHECKOUT_KEY"
+const FIRST_ATTEMPT = 1
+
+const CHECKOUT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  PAYMENT_DECLINED: "payment.declined",
+  PAYMENT_ALREADY_PROCESSED: "payment.alreadyProcessed",
+  [INVALID_CHECKOUT_KEY]: "payment.checkoutExpired",
+}
 
 function isUnauthenticated(result: unknown): boolean {
   return typeof result === "object" && result !== null && "error" in result && result.error === UNAUTHENTICATED
@@ -74,6 +86,10 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
   const { step, setStep, data, setData, reset } = useWizard()
   const checkoutKeyRef = useRef<string | null>(null)
   const checkoutCartSnapshotRef = useRef<string | null>(null)
+  const checkoutAttemptsRef = useRef(0)
+  const paymentTokenRef = useRef("")
+  const isCheckoutInFlightRef = useRef(false)
+  const hasReplacedCheckoutKeyRef = useRef(false)
   const [otpSubStep, setOtpSubStep] = useState<"identity" | "code">("identity")
   const [forcedUserMode, setForcedUserMode] = useState<"new" | "existing" | undefined>(undefined)
   const [successVisible, setSuccessVisible] = useState(false)
@@ -88,8 +104,8 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
     [stripePublishableKey],
   )
 
-  const paymentAmount = useMemo(
-    () => calculatePricing(data.items, products, data.totalCycles, config?.discountRules ?? []).paymentAmount,
+  const totalAmount = useMemo(
+    () => calculatePricing(data.items, products, data.totalCycles, config?.discountRules ?? []).totalAmount,
     [data.items, data.totalCycles, products, config],
   )
 
@@ -168,6 +184,7 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
       addressFetcher.data.intent === "save-address"
     ) {
       setStep("summary")
+      ensureCheckoutKey()
       paymentProfileFetcher.submit(
         { intent: "get-payment-profile" },
         { method: "post", action: "/subscribe", encType: "application/json" },
@@ -186,11 +203,37 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
     }
   }, [paymentProfileFetcher.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const isSubmitting = checkoutFetcher.state !== "idle" || threeDSClientSecret !== null
+  useEffect(() => {
+    if (!isSubmitting) isCheckoutInFlightRef.current = false
+  }, [isSubmitting])
+
+  // The purchase is kept after a decline: the same checkout key is paid with another card.
+  function askForAnotherCard(message: string) {
+    setCheckoutError(message)
+    setStep("payment")
+  }
+
   const checkoutResult = checkoutFetcher.data as SubscribeAndChargeResult | undefined
   useEffect(() => {
     if (!checkoutResult) return
     if ("error" in checkoutResult) {
-      setCheckoutError(checkoutResult.error)
+      // An expired key already sent may have bought something: replacing it could buy the same cart twice.
+      const isUnusedKeyExpired =
+        checkoutResult.error === INVALID_CHECKOUT_KEY && checkoutAttemptsRef.current === FIRST_ATTEMPT
+      const canReplaceKey = checkoutResult.error === CHECKOUT_KEY_CONFLICT || isUnusedKeyExpired
+      if (canReplaceKey && !hasReplacedCheckoutKeyRef.current) {
+        hasReplacedCheckoutKeyRef.current = true
+        checkoutKeyRef.current = null
+        submitCheckout()
+        return
+      }
+      const message = t(CHECKOUT_ERROR_MESSAGES[checkoutResult.error] ?? "payment.errorGeneric")
+      if (checkoutResult.error === "PAYMENT_DECLINED") {
+        askForAnotherCard(message)
+        return
+      }
+      setCheckoutError(message)
       return
     }
     if ("requiresAction" in checkoutResult && checkoutResult.requiresAction) {
@@ -198,8 +241,6 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
       return
     }
     if ("ok" in checkoutResult && checkoutResult.ok) {
-      checkoutKeyRef.current = null
-      checkoutCartSnapshotRef.current = null
       setSuccessVisible(true)
     }
   }, [checkoutResult]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -212,26 +253,26 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
       .then(async (stripe) => {
         if (!stripe) {
           setThreeDSClientSecret(null)
-          setCheckoutError("UNKNOWN")
+          setCheckoutError(t("payment.errorGeneric"))
           return
         }
         const { error } = await stripe.handleNextAction({ clientSecret: threeDSClientSecret })
         setThreeDSClientSecret(null)
         if (error) {
-          setCheckoutError(error.message ?? "UNKNOWN")
+          askForAnotherCard(error.message ?? t("payment.declined"))
         } else {
-          checkoutKeyRef.current = null
-          checkoutCartSnapshotRef.current = null
           setSuccessVisible(true)
         }
       })
       .catch(() => {
         setThreeDSClientSecret(null)
-        setCheckoutError("UNKNOWN")
+        setCheckoutError(t("payment.errorGeneric"))
       })
   }, [threeDSClientSecret, stripePromise]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function requireSignIn() {
+    // A kept result would send the customer back to sign in again as soon as another request finishes.
+    void Promise.all([profileFetcher, addressFetcher, paymentProfileFetcher, checkoutFetcher].map((f) => f.reset()))
     setIsLoggedIn(false)
     setCheckoutError(undefined)
     setForcedUserMode("existing")
@@ -266,38 +307,60 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
     )
   }
 
-  function handleCheckout(paymentMethodId?: string) {
-    setCheckoutError(undefined)
-
+  // One key per purchase: every attempt to pay for the same cart sends the same key, so it is never bought twice.
+  function ensureCheckoutKey(): string {
     const cartSnapshot = JSON.stringify({ items: data.items, deliveryDays: data.deliveryDays, totalCycles: data.totalCycles })
     if (checkoutKeyRef.current === null || checkoutCartSnapshotRef.current !== cartSnapshot) {
       checkoutKeyRef.current = uuidv7()
+      checkoutAttemptsRef.current = 0
       checkoutCartSnapshotRef.current = cartSnapshot
     }
+    return checkoutKeyRef.current
+  }
 
+  function handleCheckout(paymentToken: string) {
+    if (isCheckoutInFlightRef.current) return
+    setCheckoutError(undefined)
+    hasReplacedCheckoutKeyRef.current = false
+    paymentTokenRef.current = paymentToken
+    submitCheckout()
+  }
+
+  function submitCheckout() {
+    isCheckoutInFlightRef.current = true
+    const checkoutKey = ensureCheckoutKey()
+    checkoutAttemptsRef.current += 1
     checkoutFetcher.submit(
       {
         intent: "subscribe-and-charge",
-        checkoutKey: checkoutKeyRef.current,
-        paymentToken: paymentMethodId ?? "",
+        checkoutKey,
+        paymentToken: paymentTokenRef.current,
         items: data.items,
         deliveryDays: data.deliveryDays,
         totalCycles: data.totalCycles,
       // useFetcher.submit requires Record<string, string> but we need nested objects for JSON — cast is safe here
       } as unknown as Record<string, string>,
-      { method: "post", action: "/subscribe", encType: "application/json" },
+      { method: "post", action: "/subscribe", encType: "application/json", defaultShouldRevalidate: false },
     )
+  }
+
+  // The step may show a selected plan the customer never clicked.
+  function handlePlanChosen() {
+    setData({ totalCycles: Math.max(data.totalCycles, data.deliveryDays.length) })
+    setStep(isLoggedIn ? 6 : 5)
   }
 
   function handleConfirmFromSummary() {
     if (hasPaymentMethod) {
-      handleCheckout()
+      // Without a token the API charges the saved card.
+      handleCheckout("")
       return
     }
     setStep("payment")
   }
 
   function handlePayWithNewCard() {
+    setCheckoutError(undefined)
     setStep("payment")
   }
 
@@ -330,7 +393,6 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
     )
   }
 
-  const isSubmitting = checkoutFetcher.state !== "idle" || !!threeDSClientSecret
   const isConfirmStep = step === "summary"
   const isPaymentStep = step === "payment"
   const isSheetHidden = isConfirmStep || isPaymentStep || successVisible
@@ -419,7 +481,7 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
                   deliveryWeekdays={data.deliveryDays.map((d) => d.weekday)}
                   cycleDiscountRules={config?.discountRules ?? []}
                   onChange={(totalCycles) => setData({ totalCycles })}
-                  onNext={() => setStep(isLoggedIn ? 6 : 5)}
+                  onNext={handlePlanChosen}
                 />
               )}
 
@@ -478,7 +540,7 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
           stripe={stripePromise}
           options={{
             mode: "payment",
-            amount: paymentAmount,
+            amount: totalAmount,
             currency: "brl",
             locale: "pt-BR",
             setup_future_usage: "off_session",
@@ -488,7 +550,7 @@ export default function SubscriptionDrawer({ open, onClose, initialProductId, pr
           <StepPayment
             isProcessing={isSubmitting}
             error={checkoutError}
-            onSuccess={(confirmationToken) => handleCheckout(confirmationToken)}
+            onSuccess={handleCheckout}
             onBack={() => setStep("summary")}
           />
         </Elements>

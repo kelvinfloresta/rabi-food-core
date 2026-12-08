@@ -1,5 +1,5 @@
 import { data } from "react-router"
-import type { Route } from "./+types/subscribe"
+import type { Route } from "./+types/api.subscribe"
 import { resolveTenant } from "~/lib/tenant.server"
 import { apiClient } from "~/lib/api.server"
 import { createSessionHeaders, getAccessToken, type TokenPair } from "~/lib/session.server"
@@ -15,9 +15,19 @@ type OtpActionResult =
   | { intent: string; error: string }
 
 type SubscribeAndChargeResult =
-  | { ok: true; subscriptionIds: readonly string[] }
+  | { ok: true }
   | { ok: true; requiresAction: true; clientSecret: string }
   | { error: string }
+
+type CreateSubscriptionResponse = {
+  readonly id: string
+  readonly paymentId: string
+}
+
+type ChargeResponse = {
+  readonly requiresAction?: boolean
+  readonly clientSecret?: string
+}
 
 type SessionActionResult = ReturnType<typeof data<OtpActionResult>>
 
@@ -103,7 +113,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Ot
   // intent === "subscribe-and-charge"
   const checkout = body as WizardData & { checkoutKey: string; paymentToken?: string }
 
-  const subResult = await api.post<readonly string[]>("/subscription/", {
+  const subResult = await api.post<CreateSubscriptionResponse>("/subscription/", {
     checkoutKey: checkout.checkoutKey,
     items: checkout.items,
     deliveryDays: checkout.deliveryDays,
@@ -112,19 +122,25 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Ot
 
   if (!subResult.ok) return { error: subResult.code }
 
-  const paymentToken = checkout.paymentToken ?? ""
-
-  for (const subscriptionId of subResult.data) {
-    const chargeResult = await api.post<{ requiresAction?: boolean; clientSecret?: string } | null>(
-      "/payment/charge",
-      { subscriptionId, paymentToken },
-      token,
-    )
-    if (!chargeResult.ok) return { error: chargeResult.code }
-    if (chargeResult.data?.requiresAction && chargeResult.data?.clientSecret) {
-      return { ok: true, requiresAction: true, clientSecret: chargeResult.data.clientSecret }
-    }
+  const chargeResult = await api.post<ChargeResponse | null>(
+    "/payment/charge",
+    { paymentId: subResult.data.paymentId, paymentToken: checkout.paymentToken ?? "" },
+    token,
+  )
+  if (!chargeResult.ok) return { error: chargeResult.code }
+  if (chargeResult.data?.requiresAction && chargeResult.data.clientSecret) {
+    return { ok: true, requiresAction: true, clientSecret: chargeResult.data.clientSecret }
   }
 
-  return { ok: true, subscriptionIds: subResult.data }
+  return { ok: true }
+}
+
+// Without this a dropped connection replaces the whole page, and the checkout key is lost with it: the customer
+// would pay again for a purchase that may have gone through.
+export async function clientAction({ serverAction }: Route.ClientActionArgs) {
+  try {
+    return await serverAction()
+  } catch {
+    return { intent: "unknown", error: "UNKNOWN" }
+  }
 }

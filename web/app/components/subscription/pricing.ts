@@ -19,6 +19,7 @@ export type PricingResult = {
   readonly cycleDiscount: number
   readonly totalDiscount: number
   readonly paymentAmount: number
+  readonly totalAmount: number
 }
 
 type SelectedItem = {
@@ -36,8 +37,16 @@ export function calculatePricing(
 ): PricingResult {
   const productMap = new Map(products.map((p) => [p.id, p]))
 
+  let cycleDiscountPercent = 0
+  for (const rule of cycleDiscountRules) {
+    if (totalCycles >= rule.cyclesThreshold && rule.discount > cycleDiscountPercent) {
+      cycleDiscountPercent = rule.discount
+    }
+  }
+
   let itemsTotal = 0
   let itemsDiscount = 0
+  let cycleDiscount = 0
   const items: ItemBreakdown[] = []
 
   for (const { productId, quantity } of selectedItems) {
@@ -68,17 +77,12 @@ export function calculatePricing(
 
     itemsTotal += subtotal
     itemsDiscount += discountAmount
+    // Rounded for each product: rounding their sum instead can differ from the API by a few cents.
+    cycleDiscount += Math.trunc(((subtotal - discountAmount) * cycleDiscountPercent) / 100)
   }
 
-  let cycleDiscountPercent = 0
-  for (const rule of cycleDiscountRules) {
-    if (totalCycles >= rule.cyclesThreshold && rule.discount > cycleDiscountPercent) {
-      cycleDiscountPercent = rule.discount
-    }
-  }
-
-  const net = itemsTotal - itemsDiscount
-  const cycleDiscount = Math.trunc((net * cycleDiscountPercent) / 100)
+  // One delivery; every cycle is charged at once.
+  const paymentAmount = itemsTotal - itemsDiscount - cycleDiscount
 
   return {
     items,
@@ -87,7 +91,8 @@ export function calculatePricing(
     cycleDiscountPercent,
     cycleDiscount,
     totalDiscount: itemsDiscount + cycleDiscount,
-    paymentAmount: net - cycleDiscount,
+    paymentAmount,
+    totalAmount: paymentAmount * totalCycles,
   }
 }
 

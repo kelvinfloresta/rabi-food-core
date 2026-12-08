@@ -99,7 +99,6 @@ export function StepConfirm({
   const flexibilityItems = t("subscription.confirm.flexibility.items", { returnObjects: true }) as readonly string[]
 
   const pricing = calculatePricing(data.items, products, data.totalCycles, cycleDiscountRules)
-  const total = pricing.paymentAmount * data.totalCycles
   const firstDelivery = getFirstDeliveryDate(data.deliveryDays)
   const firstDeliveryLabel = firstDelivery.toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -173,6 +172,7 @@ export function StepConfirm({
                 {t("subscription.confirm.changeCard")}
               </button>
             </div>
+            <p className="text-sm text-muted-foreground mt-3">{t("payment.autoRenewNotice")}</p>
           </div>
 
           {error && (
@@ -247,7 +247,7 @@ export function StepConfirm({
             {deliveryLabel}
           </h2>
           <p className={revealCn(3, revealed, "text-4xl font-bold font-display leading-none")}>
-            {formatPrice(total)}
+            {formatPrice(pricing.totalAmount)}
           </p>
           <div className={revealCn(4, revealed)}>
             <p className="text-sm text-muted-foreground">
@@ -289,7 +289,8 @@ export function StepConfirm({
         <button
           type="button"
           onClick={handleBack}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+          disabled={isSubmitting}
+          className="text-sm text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
         >
           ←
         </button>

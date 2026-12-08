@@ -83,8 +83,10 @@ export function StepPayment({ isProcessing, error, onSuccess, onBack }: StepPaym
             }}
           />
 
+          <p className="text-sm text-muted-foreground">{t("payment.autoRenewNotice")}</p>
+
           {displayError && (
-            <p className="text-sm text-destructive rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+            <p role="alert" className="text-sm text-destructive rounded-lg border border-destructive/30 bg-destructive/5 p-3">
               {displayError}
             </p>
           )}
