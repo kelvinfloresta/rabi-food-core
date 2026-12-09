@@ -89,3 +89,34 @@ func Test_WideEvent_DatabaseCause(t *testing.T) {
 		assert.NotContains(t, fields, "db.response.status_code")
 	})
 }
+
+func Test_WideEvent_Subscription(t *testing.T) {
+	t.Run("a payment logs its ID", func(t *testing.T) {
+		we := &logger.WideEvent{}
+		we.SetPaymentID("payment-1")
+		we.FinishRequest(200, "", nil, 0)
+
+		assert.Equal(t, "payment-1", fixtures.Logger.WideEvent(t, we)["payment.id"])
+	})
+
+	t.Run("a payment logs its charge at the provider", func(t *testing.T) {
+		we := &logger.WideEvent{}
+		we.SetExternalPaymentID("pi_1")
+		we.FinishRequest(200, "", nil, 0)
+
+		assert.Equal(t, "pi_1", fixtures.Logger.WideEvent(t, we)["payment.external_id"])
+	})
+
+	t.Run("a failure the payment recovered from is not the request's error", func(t *testing.T) {
+		we := &logger.WideEvent{}
+		we.TrackPaymentNonFatalError(errors.New("first"))
+		we.TrackPaymentNonFatalError(fmt.Errorf("save card: %w", errs.ErrPaymentExternalIDConflict))
+		we.FinishRequest(200, "", nil, 0)
+
+		fields := fixtures.Logger.WideEvent(t, we)
+		assert.Equal(t, errs.ErrPaymentExternalIDConflict.Code, fields["payment.last_non_fatal_error.type"])
+		assert.Contains(t, fields["payment.last_non_fatal_error.message"], "save card")
+		assert.EqualValues(t, 2, fields["payment.non_fatal_error_count"])
+		assert.NotContains(t, fields, "error.type")
+	})
+}

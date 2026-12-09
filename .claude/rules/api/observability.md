@@ -36,3 +36,4 @@ Each signal answers its own question; never make one do another's job.
 - New fields are cleared in `reset()` (events are pooled, a missed field leaks into the next request) and covered by a test reading the emitted line (`fixtures.Logger`).
 - Entity fields hold one value, last write wins: never set them in a loop; record a count and put the failing item's ID in the error (e.g. `errs.ProductNotFound(ids...)`).
 - Record in the wide event only failures that never reach the response (handled, retried, degraded).
+- A failure the operation recovered from goes inside its feature's context, never at the root (the root `error.*` is the request's error): `<feature>.last_non_fatal_error.{type,message}` plus `<feature>.non_fatal_error_count`, so a second one never silently overwrites the first.

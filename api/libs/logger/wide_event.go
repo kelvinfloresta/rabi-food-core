@@ -2,7 +2,6 @@ package logger
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
@@ -39,6 +38,7 @@ type WideEvent struct {
 	memberTenantID string
 
 	// Payment
+	paymentID                 string
 	externalPaymentID         string
 	originalExternalPaymentID string
 	paymentIdempotencyHit     *bool
@@ -47,6 +47,11 @@ type WideEvent struct {
 	paymentChargeType         string
 	paymentStatus             string
 	paymentRequiresAction     *bool
+
+	// Failures the payment recovered from, so they are not the request's error.
+	paymentNonFatalErrorCount    int
+	paymentLastNonFatalErrorCode string
+	paymentLastNonFatalError     string
 
 	// Delivery Scheduling
 	deliverySchedulingDate     string
@@ -85,6 +90,29 @@ func (w *WideEvent) SetSubscriptionID(id string) {
 	w.mu.Lock()
 	w.subscriptionID = id
 	w.mu.Unlock()
+}
+
+func (w *WideEvent) SetPaymentID(id string) {
+	w.mu.Lock()
+	w.paymentID = id
+	w.mu.Unlock()
+}
+
+func (w *WideEvent) SetExternalPaymentID(id string) {
+	w.mu.Lock()
+	w.externalPaymentID = id
+	w.mu.Unlock()
+}
+
+// TrackPaymentNonFatalError records a payment failure that never reaches the response. Only the last one is
+// kept; the count tells whether others came before it.
+func (w *WideEvent) TrackPaymentNonFatalError(err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.paymentNonFatalErrorCount++
+	w.paymentLastNonFatalErrorCode = errs.CodeOf(err)
+	w.paymentLastNonFatalError = err.Error()
 }
 
 func (w *WideEvent) SetAuthUserID(id string) {
@@ -180,10 +208,7 @@ func (w *WideEvent) FinishCronJob(err error, latencyMs int64) {
 	w.LatencyMs = latencyMs
 	if err != nil {
 		w.err = err.Error()
-		w.errorCode = errs.ErrInternal.Code
-		if apiError, ok := errors.AsType[*errs.ApiError](err); ok {
-			w.errorCode = apiError.Code
-		}
+		w.errorCode = errs.CodeOf(err)
 		w.recordCause(err)
 	}
 }
@@ -209,6 +234,7 @@ func (w *WideEvent) reset() {
 	w.selectedTenantID = ""
 	w.memberTenantID = ""
 
+	w.paymentID = ""
 	w.externalPaymentID = ""
 	w.originalExternalPaymentID = ""
 	w.paymentIdempotencyHit = nil
@@ -217,6 +243,10 @@ func (w *WideEvent) reset() {
 	w.paymentChargeType = ""
 	w.paymentStatus = ""
 	w.paymentRequiresAction = nil
+
+	w.paymentNonFatalErrorCount = 0
+	w.paymentLastNonFatalErrorCode = ""
+	w.paymentLastNonFatalError = ""
 
 	w.deliverySchedulingDate = ""
 	w.deliverySchedulingWeekday = ""
@@ -271,6 +301,9 @@ func (w *WideEvent) MarshalZerologObject(e *zerolog.Event) {
 		e.Str("member_tenant_id", w.memberTenantID)
 	}
 
+	if w.paymentID != "" {
+		e.Str("payment.id", w.paymentID)
+	}
 	if w.externalPaymentID != "" {
 		e.Str("payment.external_id", w.externalPaymentID)
 	}
@@ -294,6 +327,12 @@ func (w *WideEvent) MarshalZerologObject(e *zerolog.Event) {
 	}
 	if w.paymentRequiresAction != nil {
 		e.Bool("payment.requires_action", *w.paymentRequiresAction)
+	}
+
+	if w.paymentNonFatalErrorCount > 0 {
+		e.Int("payment.non_fatal_error_count", w.paymentNonFatalErrorCount)
+		e.Str("payment.last_non_fatal_error.type", w.paymentLastNonFatalErrorCode)
+		e.Str("payment.last_non_fatal_error.message", w.paymentLastNonFatalError)
 	}
 
 	if w.deliverySchedulingDate != "" {
