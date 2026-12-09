@@ -113,6 +113,58 @@ func (t *TestSuite) Test_TenantIntegration_Create() {
 		t.Equal("required", response.Errors[0].Tag)
 	})
 
+	t.Run("should keep the language sent, or default to pt-BR", func() {
+		fixtures.Tenant.Create(t.T(), &fixtures.TenantCreateInput{
+			Name:         "Bakery",
+			Language:     "en-US",
+			Timezone:     "America/Montevideo",
+			UserName:     "Owner Name",
+			UserPhone:    "11999999999",
+			UserEmail:    "owner@email.com",
+			UserPassword: "password123",
+			UserTaxID:    "12345678901",
+		})
+		fixtures.Tenant.Create(t.T(), &fixtures.TenantCreateInput{
+			Name:         "Padaria",
+			UserName:     "Other Owner",
+			UserPhone:    "11999999999",
+			UserEmail:    "other@email.com",
+			UserPassword: "password123",
+			UserTaxID:    "12345678902",
+		})
+
+		client := fixtures.HTTP.DefaultClient(t.T())
+		client.GET(fixtures.Tenant.URI + "slug/bakery").
+			Expect().Status(http.StatusOK).
+			JSON().Object().ContainsSubset(map[string]any{"language": "en-US"})
+		client.GET(fixtures.Tenant.URI + "slug/padaria").
+			Expect().Status(http.StatusOK).
+			JSON().Object().ContainsSubset(map[string]any{"language": "pt-BR"})
+	})
+
+	t.Run("should return 400 for an unknown language or timezone", func() {
+		userID := fixtures.Auth.SignUp(t.T(), &fixtures.SignUpInput{
+			Email:    "owner@email.com",
+			Password: "password123",
+			Name:     "Owner Name",
+			Phone:    "11999999999",
+			TaxID:    "12345678901",
+		})
+		userClient := fixtures.HTTP.NewClient(t.T(), fixtures.RequestContext{Token: fixtures.Auth.UserToken(t.T(), userID)})
+
+		response := new(middlewares.ValidationErrorResponse)
+		userClient.POST("/tenant").
+			WithJSON(map[string]string{"name": "Bakery", "language": "not a language", "timezone": "Mars/Olympus"}).
+			Expect().Status(http.StatusBadRequest).
+			JSON().Decode(response)
+
+		t.Len(response.Errors, 2)
+		t.Equal("language", response.Errors[0].Field)
+		t.Equal("bcp47_language_tag", response.Errors[0].Tag)
+		t.Equal("timezone", response.Errors[1].Field)
+		t.Equal("timezone", response.Errors[1].Tag)
+	})
+
 	t.Run("should return 409 TENANT_SLUG_TAKEN for a name already in use", func() {
 		first := fixtures.Tenant.Create(t.T(), &fixtures.TenantCreateInput{
 			Name:         "Padaria Central",

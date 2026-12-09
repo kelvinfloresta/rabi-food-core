@@ -36,6 +36,7 @@ type CreateInput struct {
 	Name          string
 	Slug          string
 	Language      string
+	Timezone      string
 	InitialMember InitialMemberInput
 }
 

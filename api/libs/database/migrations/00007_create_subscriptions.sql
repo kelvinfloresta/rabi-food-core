@@ -4,89 +4,77 @@ CREATE SCHEMA IF NOT EXISTS SUBSCRIPTION;
 CREATE TABLE
     SUBSCRIPTION.subscriptions (
         id UUID PRIMARY KEY,
-        root_subscription_id UUID REFERENCES SUBSCRIPTION.subscriptions (id),
         tenant_id UUID NOT NULL REFERENCES iam.tenants (id),
         user_id UUID NOT NULL REFERENCES auth.users (id),
-        product_id UUID NOT NULL REFERENCES CATALOG.products (id),
-        quantity SMALLINT NOT NULL,
-        unit_price BIGINT NOT NULL,
-        delivery_days JSONB,
+        items JSONB NOT NULL DEFAULT '[]',
         delivery_weekdays_mask SMALLINT NOT NULL DEFAULT 0,
         notes TEXT,
-        total_cycles BIGINT NOT NULL,
-        remaining_cycles BIGINT NOT NULL,
-        cycle_discount BIGINT NOT NULL DEFAULT 0,
         cutoff_offset_minutes INTEGER NOT NULL DEFAULT 0,
         auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
         max_attempts_per_order SMALLINT NOT NULL DEFAULT 1,
-        items_total BIGINT NOT NULL DEFAULT 0,
-        items_discount BIGINT NOT NULL DEFAULT 0,
-        payment_amount BIGINT NOT NULL,
-        checkout_key UUID,
-        payment_status VARCHAR(20) NOT NULL,
-        paid_at TIMESTAMPTZ,
-        status VARCHAR(20),
-        created_at TIMESTAMPTZ,
-        updated_at TIMESTAMPTZ
+        status VARCHAR(20) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
     );
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.root_subscription_id IS 'Reference to the original subscription this was renewed from. NULL for subscriptions created directly.';
+COMMENT ON TABLE SUBSCRIPTION.subscriptions IS 'One purchase of one or more products, kept for its whole life, with its payments in their own table. Why: docs/decisions/014-subscription-data-model.md.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.product_id IS 'The subscribed product. One subscription row per product.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items IS 'JSON array, one object per product, each with its own id (deliveries point to it, never to its position): product_id and product_name as sold, quantity, unit_price, quantity_discount, cycle_discount, total_cycles, remaining_cycles, delivery_days ([{weekday, start_hour, end_hour}]), status and auto_renew. product_id has no foreign key: products are soft-deleted, and the name is copied so a past sale never depends on the catalog. Not validated by the database: the use cases validate it, with the row locked (SELECT ... FOR UPDATE) for any change.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.quantity IS 'Quantity of the product per cycle.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.delivery_weekdays_mask IS 'Weekdays on which at least one active item delivers (bit 0 = Sunday ... bit 6 = Saturday): a filter for the delivery cron, which then reads the items of that day. Derived from items: rewritten in the same UPDATE as any change to an item''s schedule or status, or the cron skips or schedules the wrong days.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.unit_price IS 'Unit price of the product in cents at the time of subscription.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.cutoff_offset_minutes IS 'Minutes before the delivery window start at which the delivery is generated and locked.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.delivery_weekdays_mask IS 'Bitmask of weekdays for recurring delivery. Bit 0 = Sunday, bit 1 = Monday, ..., bit 6 = Saturday.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.auto_renew IS 'When true, the subscription renews with a new payment when its first item ends.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.delivery_days IS 'JSON array of specific delivery dates, used when scheduling is not based on a weekly mask.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.max_attempts_per_order IS 'Maximum number of delivery attempts per generated delivery.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.total_cycles IS 'Total number of cycles contracted in the subscription.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.status IS 'Lifecycle of the purchase as a whole: pending_payment (no delivery until its payment is confirmed), then active.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.remaining_cycles IS 'Cycles yet to be executed. Decremented on each generated order.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.cycle_discount IS 'Fixed discount per cycle in cents.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.cutoff_offset_minutes IS 'Minutes before the delivery window start at which the cycle order is automatically generated.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.auto_renew IS 'When true, automatically creates a new subscription once remaining cycles reach zero.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.max_attempts_per_order IS 'Maximum number of delivery attempts per generated order for this subscription.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items_total IS 'Gross sum of items in cents, before discounts.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items_discount IS 'Total discount applied to items in cents.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.payment_amount IS 'Amount charged per cycle in cents.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.checkout_key IS 'Client-generated idempotency key (UUIDv7). Used with a partial unique index on (user_id, checkout_key, product_id) to deduplicate concurrent checkout attempts for the same cart.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.payment_status IS 'Financial lifecycle.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.paid_at IS 'Timestamp when the payment was confirmed by the payment provider.';
-
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.status IS 'Subscription lifecycle.';
-
-CREATE INDEX idx_subscriptions_root_subscription_id ON SUBSCRIPTION.subscriptions (root_subscription_id);
 
 CREATE INDEX idx_subscriptions_tenant_id ON SUBSCRIPTION.subscriptions (tenant_id);
 
 CREATE INDEX idx_subscriptions_user_id ON SUBSCRIPTION.subscriptions (user_id);
 
-CREATE INDEX idx_subscriptions_product_id ON SUBSCRIPTION.subscriptions (product_id);
+CREATE INDEX idx_subscriptions_active ON SUBSCRIPTION.subscriptions (tenant_id) WHERE status = 'active';
 
-CREATE INDEX idx_subscriptions_delivery_weekdays_mask ON SUBSCRIPTION.subscriptions (delivery_weekdays_mask);
+CREATE TABLE
+    SUBSCRIPTION.payments (
+        id UUID PRIMARY KEY,
+        subscription_id UUID NOT NULL REFERENCES SUBSCRIPTION.subscriptions (id),
+        tenant_id UUID NOT NULL REFERENCES iam.tenants (id),
+        user_id UUID NOT NULL REFERENCES auth.users (id),
+        kind VARCHAR(20) NOT NULL,
+        checkout_key UUID,
+        external_payment_id VARCHAR(100),
+        amount BIGINT NOT NULL,
+        status VARCHAR(20) NOT NULL,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
+    );
 
-CREATE INDEX idx_subscriptions_remaining_cycles ON SUBSCRIPTION.subscriptions (remaining_cycles);
+COMMENT ON TABLE SUBSCRIPTION.payments IS 'One charge of a subscription. Its id is the idempotency key sent to the payment provider.';
 
-CREATE UNIQUE INDEX idx_subscriptions_checkout_key
-    ON SUBSCRIPTION.subscriptions (user_id, checkout_key, product_id)
-    WHERE checkout_key IS NOT NULL;
+COMMENT ON COLUMN SUBSCRIPTION.payments.tenant_id IS 'Copied from the subscription, which never changes tenant or customer, so payments are read by tenant without a join.';
 
-CREATE INDEX idx_subscriptions_payment_status ON SUBSCRIPTION.subscriptions (payment_status);
+COMMENT ON COLUMN SUBSCRIPTION.payments.kind IS 'Why the charge exists. Set by whoever creates it: purchase.';
 
-CREATE INDEX idx_subscriptions_status ON SUBSCRIPTION.subscriptions (status);
+COMMENT ON COLUMN SUBSCRIPTION.payments.checkout_key IS 'Client-generated idempotency key of a purchase (UUIDv7, its timestamp checked by the API so the index grows at its end); NULL for the other kinds. A retry with the same key returns the existing subscription; the same key from another user is a conflict. To revisit: a separate table cleaned after 24 hours, since the key only matters while the client retries.';
+
+COMMENT ON COLUMN SUBSCRIPTION.payments.external_payment_id IS 'ID of the charge at the payment provider, set when the customer first tries to pay. Another card is tried on the same charge.';
+
+COMMENT ON COLUMN SUBSCRIPTION.payments.amount IS 'Amount of the charge in cents.';
+
+COMMENT ON COLUMN SUBSCRIPTION.payments.status IS 'Financial lifecycle of the charge (domain/payment_status).';
+
+CREATE UNIQUE INDEX idx_payments_checkout_key ON SUBSCRIPTION.payments (checkout_key);
+
+CREATE UNIQUE INDEX idx_payments_external_payment_id ON SUBSCRIPTION.payments (external_payment_id);
+
+CREATE INDEX idx_payments_subscription_id ON SUBSCRIPTION.payments (subscription_id);
+
+CREATE INDEX idx_payments_tenant_id ON SUBSCRIPTION.payments (tenant_id);
 
 CREATE TABLE
     SUBSCRIPTION.subscription_configs (
@@ -101,41 +89,44 @@ CREATE TABLE
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.is_open IS 'Whether the tenant is accepting new subscriptions.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.max_attempts_per_order IS 'Tenant-level override for max delivery attempts per order. Takes precedence over the individual subscription value when set.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.max_attempts_per_order IS 'Tenant-level override for max delivery attempts per delivery. Takes precedence over the subscription value when set.';
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.discount_rules IS 'JSON array of progressive discount rules based on contracted cycle volume.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.cutoff_offset_minutes IS 'Tenant-level override for the cutoff offset in minutes. Takes precedence over the individual subscription value when set.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.cutoff_offset_minutes IS 'Tenant-level override for the cutoff offset in minutes. Takes precedence over the subscription value when set.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.order_lead_minutes IS 'Minimum hours required between order placement and delivery start time. Orders placed with less than this lead time are scheduled for the following week.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_configs.order_lead_minutes IS 'Minimum minutes between placing an order and its delivery window start. With less lead time, the delivery moves to the following week.';
 
 CREATE TABLE
     SUBSCRIPTION.subscription_deliveries (
         id UUID PRIMARY KEY,
         subscription_id UUID NOT NULL REFERENCES SUBSCRIPTION.subscriptions (id),
-        scheduled_date TIMESTAMPTZ,
+        scheduled_date TIMESTAMPTZ NOT NULL,
         start_hour SMALLINT NOT NULL,
         end_hour SMALLINT NOT NULL,
         cutoff_at TIMESTAMPTZ NOT NULL,
-        status VARCHAR(20),
-        delivery_attempts SMALLINT,
-        max_delivery_attempts SMALLINT,
-        created_at TIMESTAMPTZ,
-        updated_at TIMESTAMPTZ,
+        items JSONB NOT NULL,
+        status VARCHAR(20) NOT NULL,
+        delivery_attempts SMALLINT NOT NULL DEFAULT 0,
+        max_delivery_attempts SMALLINT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
         CONSTRAINT subscription_delivery_unique UNIQUE (subscription_id, scheduled_date)
     );
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.scheduled_date IS 'Scheduled date for this delivery.';
+COMMENT ON TABLE SUBSCRIPTION.subscription_deliveries IS 'One delivery of a subscription: the items that start at the same hour on the same day go together, items at other hours go in deliveries of their own. The unique key keeps the cron from creating one twice.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.start_hour IS 'Start of the delivery window (0-23).';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.scheduled_date IS 'Day and start hour of the delivery, in UTC.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.end_hour IS 'End of the delivery window (0-23).';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.start_hour IS 'Start of the delivery window (0-23), in the tenant''s timezone.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.cutoff_at IS 'Deadline for modifications to this delivery order. The order is locked after this timestamp.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.end_hour IS 'End of the delivery window (0-23), in the tenant''s timezone. Items that start together but end at different hours share the shortest window.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.status IS 'Delivery status.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.cutoff_at IS 'Deadline for changes to this delivery; locked after it.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.delivery_attempts IS 'Number of delivery attempts already made for this cycle.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.items IS 'JSON array of what this delivery carries, copied from the subscription items when it is created (item id, product_id, product_name, quantity). A later change to the subscription never rewrites it; before the cutoff, a change updates it.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.delivery_attempts IS 'Number of delivery attempts already made.';
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.max_delivery_attempts IS 'Maximum attempts before marking the delivery as permanently failed.';
 
@@ -149,6 +140,8 @@ CREATE INDEX idx_subscription_deliveries_status ON SUBSCRIPTION.subscription_del
 DROP TABLE IF EXISTS SUBSCRIPTION.subscription_deliveries;
 
 DROP TABLE IF EXISTS SUBSCRIPTION.subscription_configs;
+
+DROP TABLE IF EXISTS SUBSCRIPTION.payments;
 
 DROP TABLE IF EXISTS SUBSCRIPTION.subscriptions;
 

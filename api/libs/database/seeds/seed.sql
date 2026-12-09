@@ -1,8 +1,8 @@
 -- Tenants
-INSERT INTO iam.tenants (id, name, slug, language) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'Pizzaria Teste', 'pizzaria', 'pt-BR'),
-  ('00000000-0000-0000-0000-000000000002', 'Burguer House',  'burguer',  'pt-BR'),
-  ('00000000-0000-0000-0000-000000000003', 'Fruit Fresh',   'fruit',    'pt-BR')
+INSERT INTO iam.tenants (id, name, slug, language, timezone) VALUES
+  ('00000000-0000-0000-0000-000000000001', 'Pizzaria Teste', 'pizzaria', 'pt-BR', 'America/Sao_Paulo'),
+  ('00000000-0000-0000-0000-000000000002', 'Burguer House',  'burguer',  'pt-BR', 'America/Sao_Paulo'),
+  ('00000000-0000-0000-0000-000000000003', 'Fruit Fresh',   'fruit',    'pt-BR', 'America/Sao_Paulo')
 ON CONFLICT (id) DO NOTHING;
 
 -- Categories

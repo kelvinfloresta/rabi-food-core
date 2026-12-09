@@ -1,6 +1,7 @@
 package fixtures
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -11,7 +12,10 @@ import (
 )
 
 type TenantCreateInput struct {
-	Name         string
+	Name string
+	// Language and Timezone may be empty: the API takes its default.
+	Language     string
+	Timezone     string
 	UserName     string
 	UserPhone    string
 	UserEmail    string
@@ -57,7 +61,7 @@ func (tenantFixture) Create(t *testing.T, input *TenantCreateInput) *TenantCreat
 
 	tenantID := HTTP.NewClient(t, RequestContext{Token: token}).
 		POST("/tenant").
-		WithJSON(map[string]string{"name": body.Name}).
+		WithJSON(map[string]string{"name": body.Name, "language": body.Language, "timezone": body.Timezone}).
 		Expect().Status(http.StatusCreated).
 		Body().Raw()
 
@@ -90,4 +94,13 @@ func (tenantFixture) GetMe(t *testing.T, token string) g.GetByIDOutput {
 	require.NoError(t, err)
 
 	return found
+}
+
+// SetTimezone writes the timezone directly: no route changes it.
+func (tenantFixture) SetTimezone(t *testing.T, tenantID, timezone string) {
+	t.Helper()
+
+	_, err := testDB.Pool.Exec(context.Background(),
+		"UPDATE iam.tenants SET timezone = $2 WHERE id = $1", tenantID, timezone)
+	require.NoError(t, err)
 }
