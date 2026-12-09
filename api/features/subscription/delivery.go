@@ -1,4 +1,3 @@
-//nolint:tagliatelle // the JSON tags are the fields of JSONB columns
 package subscription
 
 import "time"
@@ -16,9 +15,9 @@ const (
 
 // DeliveryItem is one product carried by a delivery, copied from the subscription.
 type DeliveryItem struct {
-	ItemID      string `json:"item_id"`
-	ProductID   string `json:"product_id"`
-	ProductName string `json:"product_name"`
+	ItemID      string `json:"itemId"`
+	ProductID   string `json:"productId"`
+	ProductName string `json:"productName"`
 	Quantity    uint   `json:"quantity"`
 }
 

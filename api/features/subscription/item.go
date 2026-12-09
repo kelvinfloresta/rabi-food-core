@@ -1,4 +1,3 @@
-//nolint:tagliatelle // the JSON tags are the fields of JSONB columns
 package subscription
 
 import (
@@ -18,26 +17,26 @@ const (
 )
 
 type DeliveryDay struct {
-	Weekday   uint8 `json:"weekday"` // 0 = Sunday … 6 = Saturday
-	StartHour uint8 `json:"start_hour"`
-	EndHour   uint8 `json:"end_hour"`
+	Weekday   uint8 `json:"weekday"   validate:"min=0,max=6"`  // 0 = Sunday … 6 = Saturday
+	StartHour uint8 `json:"startHour" validate:"min=0,max=23"` // 0–23
+	EndHour   uint8 `json:"endHour"   validate:"min=1,max=23"` // 0–23
 }
 
 // Item is one product of a subscription, as stored in subscriptions.items. Prices and discounts are per
 // delivery, so the value of any number of deliveries is exact in cents.
 type Item struct {
 	ID               string        `json:"id"`
-	ProductID        string        `json:"product_id"`
-	ProductName      string        `json:"product_name"`
+	ProductID        string        `json:"productId"`
+	ProductName      string        `json:"productName"`
 	Quantity         uint          `json:"quantity"`
-	UnitPrice        uint          `json:"unit_price"`
-	QuantityDiscount uint          `json:"quantity_discount"`
-	CycleDiscount    uint          `json:"cycle_discount"`
-	TotalCycles      uint          `json:"total_cycles"`
-	RemainingCycles  uint          `json:"remaining_cycles"`
-	DeliveryDays     []DeliveryDay `json:"delivery_days"`
+	UnitPrice        uint          `json:"unitPrice"`
+	QuantityDiscount uint          `json:"quantityDiscount"`
+	CycleDiscount    uint          `json:"cycleDiscount"`
+	TotalCycles      uint          `json:"totalCycles"`
+	RemainingCycles  uint          `json:"remainingCycles"`
+	DeliveryDays     []DeliveryDay `json:"deliveryDays"`
 	Status           ItemStatus    `json:"status"`
-	AutoRenew        bool          `json:"auto_renew"`
+	AutoRenew        bool          `json:"autoRenew"`
 }
 
 func (i Item) validate() error {

@@ -2,9 +2,12 @@ package subscription_gateway
 
 import (
 	"context"
+	"fmt"
+
+	"github.com/Rabi-IT/rabi-food-core/libs/database"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/Rabi-IT/rabi-food-core/libs/database"
 )
 
 func (g *PgxSubscriptionGatewayAdapter) Paginate(
@@ -28,17 +31,17 @@ func (g *PgxSubscriptionGatewayAdapter) Paginate(
 
 	countSQL, countArgs, err := base.Column("COUNT(*)").ToSql()
 	if err != nil {
-		return PaginateOutput{}, err
+		return PaginateOutput{}, fmt.Errorf("%w: build count: %w", errs.ErrSubscriptionListFailed, err)
 	}
 
 	dataSQL, dataArgs, err := base.
-		Columns("id", "tenant_id", "user_id", "product_id", "status", "total_cycles", "remaining_cycles",
-			"payment_amount", "auto_renew", "created_at").
+		Columns("id", "tenant_id", "user_id", "status", "items", "auto_renew", "created_at").
+		OrderBy("created_at DESC", "id DESC").
 		Limit(uint64(paginate.PageSize)).
 		Offset(uint64(paginate.Offset())).
 		ToSql()
 	if err != nil {
-		return PaginateOutput{}, err
+		return PaginateOutput{}, fmt.Errorf("%w: build query: %w", errs.ErrSubscriptionListFailed, err)
 	}
 
 	data, count, err := database.Paginate[PaginateData](
@@ -47,7 +50,7 @@ func (g *PgxSubscriptionGatewayAdapter) Paginate(
 		dataSQL, dataArgs,
 	)
 	if err != nil {
-		return PaginateOutput{}, err
+		return PaginateOutput{}, fmt.Errorf("%w: %w", errs.ErrSubscriptionListFailed, err)
 	}
 
 	return PaginateOutput{

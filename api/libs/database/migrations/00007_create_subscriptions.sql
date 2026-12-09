@@ -19,7 +19,7 @@ CREATE TABLE
 
 COMMENT ON TABLE SUBSCRIPTION.subscriptions IS 'One purchase of one or more products, kept for its whole life, with its payments in their own table. Why: docs/decisions/014-subscription-data-model.md.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items IS 'JSON array, one object per product, each with its own id (deliveries point to it, never to its position): product_id and product_name as sold, quantity, unit_price, quantity_discount, cycle_discount, total_cycles, remaining_cycles, delivery_days ([{weekday, start_hour, end_hour}]), status and auto_renew. product_id has no foreign key: products are soft-deleted, and the name is copied so a past sale never depends on the catalog. Not validated by the database: the use cases validate it, with the row locked (SELECT ... FOR UPDATE) for any change.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items IS 'JSON array, one object per product, each with its own id (deliveries point to it, never to its position): productId and productName as sold, quantity, unitPrice, quantityDiscount, cycleDiscount, totalCycles, remainingCycles, deliveryDays ([{weekday, startHour, endHour}]), status and autoRenew, in camelCase like the API. productId has no foreign key: products are soft-deleted, and the name is copied so a past sale never depends on the catalog. Not validated by the database: the use cases validate it, with the row locked (SELECT ... FOR UPDATE) for any change.';
 
 COMMENT ON COLUMN SUBSCRIPTION.subscriptions.delivery_weekdays_mask IS 'Weekdays on which at least one active item delivers (bit 0 = Sunday ... bit 6 = Saturday): a filter for the delivery cron, which then reads the items of that day. Derived from items: rewritten in the same UPDATE as any change to an item''s schedule or status, or the cron skips or schedules the wrong days.';
 
@@ -124,7 +124,7 @@ COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.end_hour IS 'End of the d
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.cutoff_at IS 'Deadline for changes to this delivery; locked after it.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.items IS 'JSON array of what this delivery carries, copied from the subscription items when it is created (item id, product_id, product_name, quantity). A later change to the subscription never rewrites it; before the cutoff, a change updates it.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.items IS 'JSON array of what this delivery carries, copied from the subscription items when it is created (itemId, productId, productName, quantity). A later change to the subscription never rewrites it; before the cutoff, a change updates it.';
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.delivery_attempts IS 'Number of delivery attempts already made.';
 
