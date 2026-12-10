@@ -12,12 +12,15 @@ paths:
 
 ## Integration tests
 - Copy the suite and request style from `features/order/usecases/integration_test.go`; reuse `fixtures/` before writing new helpers.
+- Helpers that build test scenarios live in `fixtures/`, as methods of the entity's fixture (`fixtures.Subscription.NewPurchase`), never in a feature's `_test.go` file: other features' tests reuse them.
 - Write every case inside `t.Run`: the database is cleaned only before subtests (`SetupSubTest`).
 - Each package starts its own Postgres and GoTrue (`fixtures/environment.go`); configuration is set there, never read from `.env`.
 - Requests go through a client per user, `fixtures.HTTP.NewClient(t, auth)`, named after the role (`customerClient`, `ownerClient`, `visitorClient`); `DefaultClient` only for anonymous requests and tests about the headers themselves.
 - On management routes, build the owner's client with the token alone (`fixtures.RequestContext{Token: tenantAuth.Token}`): with `X-Tenant-ID` set to the same tenant, a handler that reads the tenant from the header instead of the session would still pass.
 
 ## Fixtures
+- A call that acts (sends a request, runs a job, writes) gets its own line, with its result in a named variable, and the assertion comes after: nested inside `require`, the action reads as a check and is missed. Read-only calls in an assertion are fine.
+- A fixture changes data only through the endpoints, never by writing to the database: a direct write skips the business rules and builds states the application cannot reach. If no endpoint does it yet, the feature is missing; build it instead of writing around it. Only `fixtures.CleanDatabase` writes directly.
 - A fixture takes every input its request accepts (body, query, filters) as a parameter, before `auth`. Keep a parameter even when every caller passes `nil`: it is where the next test plugs in.
 - Inputs are pointers; `nil` means valid defaults.
 

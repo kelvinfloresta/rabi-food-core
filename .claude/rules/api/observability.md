@@ -12,17 +12,17 @@ Each signal answers its own question; never make one do another's job.
 - **Wide event (log):** one line per request or cron run (`logger.WideEvent`) with the domain context, `error.type` and the cause. Logs are paid by volume: one line per request, never more lines. Only Loki labels (`service`, `env`, `level`) are indexed and need few values; every other field is parsed at query time and may have many (entity IDs find the request a person reported).
 - **Spans** are not adopted: never put per-call timings or call lists in the wide event instead.
 - **Metrics (Prometheus):** whatever a dashboard or alert watches. Never add a log field only to feed one.
-- **Business metrics** come from the `analytics` views, per tenant and month (decision 010): never per person, never from logs or Prometheus.
+- **Business metrics** are on hold until product defines them (decision 010, suspended): when they return, per tenant, never per person, never from logs or Prometheus.
 - Field names follow the OpenTelemetry semantic conventions when one exists (`semconv`, used only in `libs/logger`); otherwise a project name.
 
 ## Error codes locate the failure
 - Domain errors are `*errs.ApiError` declared in `libs/errs/<feature>_error.go` with `newErr(CODE, status)`; `errors.New` in `features/` fails the lint.
+- No feature declares its own error type or sentinel, not even one that never reaches the client (a gateway's signal to its use case, such as `errs.ErrCheckoutKeyUsed`): every error has a code, so the log always shows which one. A detail the client needs goes in `fullCode` through a constructor in `libs/errs` (`errs.DuplicateProduct`); a detail only for the log goes in the wrapped cause (`fmt.Errorf("%w: %w", errs.ErrPaymentDeclined, safeError(err))`). The only exception is a gateway's wrapper that redacts a cause's text below the code (`stripeError`). No linter catches a type declaration: review does.
 - The code is assigned once, where the failure is detected (a gateway wrapping a database or HTTP error, a use case rejecting a rule): `fmt.Errorf("%w: %w", errs.ErrX, err)`, code first. The first code in the chain is the response code and `error.type`. Never return `errs.ErrX` instead of wrapping `err`: the log loses the cause.
 - Above that point, callers add context only as text: `fmt.Errorf("create order: %w", err)`. Wrapping with the caller's own code hides the failure point and can turn a 404 into a 500. Exception: a code that tells the client to act differently (`SIGNUP_SIGNIN_FAILED`: the account exists, sign in instead) goes first with `%w: %w`.
-- Every failure point has its own code, internal ones included (e.g. `SUBSCRIPTION_STATE_VERIFICATION_FAILED`): the code is what points to the failing line. When steps of one operation share a code (begin, insert, commit) and the cause does not tell them apart, add a few words: `fmt.Errorf("%w: insert tenant: %w", errs.ErrX, err)`.
+- Every failure point has its own code, internal ones included (e.g. `SUBSCRIPTION_CHARGE_CLAIM_FAILED`): the code is what points to the failing line. When steps of one operation share a code (begin, insert, commit) and the cause does not tell them apart, add a few words: `fmt.Errorf("%w: insert tenant: %w", errs.ErrX, err)`.
 - `INTERNAL_ERROR` is only the fallback for unanticipated errors: never wrap `errs.ErrInternal` on purpose.
 - Always `%w`, never `%v`, and read codes by type (`errors.Is`, `errors.As`, `errors.AsType`), never from the error text.
-- Known violation, fix when touching it: `STRIPE_SERVICE_FAILURE` is shared by every Stripe operation.
 
 ## The cause is read at the top
 - When the wide event closes, it reads the cause from the chain: a database error sets `db.system.name` and the SQLSTATE in `db.response.status_code` (`23505` duplicate, `40P01` deadlock, `57014` timeout). Gateways only wrap. Never log the driver's detail message: it holds row values.

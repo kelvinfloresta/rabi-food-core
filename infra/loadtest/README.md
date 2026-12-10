@@ -32,8 +32,8 @@ No card is charged and Stripe is not called:
 - An order is paid the way the payment provider confirms it: `POST /order/:id/payments/confirm` with a
   system token, signed with `AUTH_SECRET`.
 - A subscription is paid with the webhook Stripe sends, `payment_intent.succeeded`, signed with the webhook
-  secret. The amount is read from the subscription first: a different amount makes the API refund the
-  payment through Stripe.
+  secret. The amount is read from `GET /subscription/:id` first: a different amount is logged as an unexpected
+  charge and pays nothing.
 
 Left out because they call third parties: charging a card and the payment profile (Stripe), and the
 sign-in code by e-mail (mail provider).

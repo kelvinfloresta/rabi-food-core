@@ -6,7 +6,7 @@ paths:
 
 # Infrastructure
 
-"Production" below (workflows, resource names, `seed:prod`) is the AWS environment. It is not live yet: it exists to rehearse deploys, migrations and load tests, holds only test data and has no real users (see `.claude/CLAUDE.md`).
+"Production" below (workflows, resource names, `seed:prod`) is the AWS environment. It is not live yet and is usually torn down: it is created only to rehearse deploys, migrations and load tests, and while it is up it holds only test data and has no real users. Do not assume it exists (see `.claude/CLAUDE.md`).
 
 ## Checks
 - `task validate_alloy` for `infra/monitoring/config.alloy`; `terraform fmt -check` and `terraform validate` in `infra/terraform`.

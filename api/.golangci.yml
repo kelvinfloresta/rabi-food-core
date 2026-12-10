@@ -68,7 +68,7 @@ linters:
           files:
             - $all
             - "!**/features/*/gateway/**"
-            - "!**/features/subscription/controller/fiber_on_payment_received.go"
+            - "!**/features/payment/controller/fiber_on_stripe_event.go"
             - "!**/fixtures/subscription.go"
           deny:
             - pkg: github.com/stripe/stripe-go
