@@ -17,6 +17,7 @@ var tables = []string{
 	"catalog.categories",
 	"iam.tenant_customers",
 	"iam.tenants",
+	"payment.payment_profiles",
 	"auth.users",
 }
 

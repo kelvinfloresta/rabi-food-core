@@ -91,14 +91,6 @@ func Test_WideEvent_DatabaseCause(t *testing.T) {
 }
 
 func Test_WideEvent_Subscription(t *testing.T) {
-	t.Run("a payment logs its ID", func(t *testing.T) {
-		we := &logger.WideEvent{}
-		we.SetPaymentID("payment-1")
-		we.FinishRequest(200, "", nil, 0)
-
-		assert.Equal(t, "payment-1", fixtures.Logger.WideEvent(t, we)["payment.id"])
-	})
-
 	t.Run("a payment logs its charge at the provider", func(t *testing.T) {
 		we := &logger.WideEvent{}
 		we.SetExternalPaymentID("pi_1")

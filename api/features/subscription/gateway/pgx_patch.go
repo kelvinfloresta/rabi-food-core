@@ -29,6 +29,18 @@ func (g *PgxSubscriptionGatewayAdapter) Patch(ctx context.Context, filter PatchF
 		b = b.Set("paid_at", *values.PaidAt)
 	}
 
+	if values.NextChargeAt != nil {
+		b = b.Set("next_charge_at", *values.NextChargeAt)
+	}
+
+	if values.ChargeAttempts != nil {
+		b = b.Set("charge_attempts", *values.ChargeAttempts)
+	}
+
+	if values.LastChargeError != nil {
+		b = b.Set("last_charge_error", *values.LastChargeError)
+	}
+
 	if filter.Status != "" {
 		b = b.Where(sq.Eq{"status": filter.Status})
 	}

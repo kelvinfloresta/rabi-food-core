@@ -97,6 +97,7 @@ func New(
 	product_routes.Product(api, productController)
 	category_routes.Category(api, categoryController)
 	subscription_routes.Subscription(api, subscriptionController)
+	payment_routes.Payment(api, paymentController)
 
 	// Protected routes — JWT required
 	api.

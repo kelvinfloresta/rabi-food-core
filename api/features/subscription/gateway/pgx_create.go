@@ -36,7 +36,7 @@ func (g *PgxSubscriptionGatewayAdapter) Create(ctx context.Context, input Create
 	// The checkout key is the only unique column a new subscription can repeat: its ID is new, and it has no
 	// charge at the provider yet.
 	if errs.IsUniqueViolation(err) {
-		return fmt.Errorf("%w: %w", ErrCheckoutKeyUsed, err)
+		return fmt.Errorf("%w: %w", errs.ErrCheckoutKeyUsed, err)
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", errs.ErrSubscriptionCreateFailed, err)

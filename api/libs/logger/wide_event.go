@@ -38,7 +38,6 @@ type WideEvent struct {
 	memberTenantID string
 
 	// Payment
-	paymentID                 string
 	externalPaymentID         string
 	originalExternalPaymentID string
 	paymentIdempotencyHit     *bool
@@ -89,12 +88,6 @@ func (w *WideEvent) SetProductID(id string) {
 func (w *WideEvent) SetSubscriptionID(id string) {
 	w.mu.Lock()
 	w.subscriptionID = id
-	w.mu.Unlock()
-}
-
-func (w *WideEvent) SetPaymentID(id string) {
-	w.mu.Lock()
-	w.paymentID = id
 	w.mu.Unlock()
 }
 
@@ -234,7 +227,6 @@ func (w *WideEvent) reset() {
 	w.selectedTenantID = ""
 	w.memberTenantID = ""
 
-	w.paymentID = ""
 	w.externalPaymentID = ""
 	w.originalExternalPaymentID = ""
 	w.paymentIdempotencyHit = nil
@@ -301,9 +293,6 @@ func (w *WideEvent) MarshalZerologObject(e *zerolog.Event) {
 		e.Str("member_tenant_id", w.memberTenantID)
 	}
 
-	if w.paymentID != "" {
-		e.Str("payment.id", w.paymentID)
-	}
 	if w.externalPaymentID != "" {
 		e.Str("payment.external_id", w.externalPaymentID)
 	}

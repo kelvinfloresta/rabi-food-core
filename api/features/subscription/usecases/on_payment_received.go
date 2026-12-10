@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -47,6 +48,8 @@ func (c *SubscriptionCase) OnPaymentReceived(ctx context.Context, in OnPaymentRe
 		Status:            &active,
 		ExternalPaymentID: &in.PaymentIntentID,
 		PaidAt:            &in.PaidAt,
+		// Paid: the charge queue has nothing left to do with it.
+		NextChargeAt: &sql.Null[time.Time]{},
 	})
 	if err != nil {
 		return err

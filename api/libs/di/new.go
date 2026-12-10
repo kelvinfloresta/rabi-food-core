@@ -191,16 +191,21 @@ func newInjector(dbConfig *config.DatabaseConfig) *do.Injector {
 
 	// Payment dependencies
 	do.Provide(injector, func(i *do.Injector) (payment_gateway.PaymentGateway, error) {
-		auth := do.MustInvoke[auth_gateway.AuthGateway](i)
+		return payment_gateway.NewStripe(), nil
+	})
 
-		return payment_gateway.NewStripe(auth), nil
+	do.Provide(injector, func(i *do.Injector) (payment_gateway.ProfileGateway, error) {
+		db := do.MustInvoke[*database.PgxAdapter](i)
+
+		return &payment_gateway.PgxProfileGatewayAdapter{DB: db}, nil
 	})
 
 	do.Provide(injector, func(i *do.Injector) (*payment_case.PaymentCase, error) {
 		payment := do.MustInvoke[payment_gateway.PaymentGateway](i)
+		profiles := do.MustInvoke[payment_gateway.ProfileGateway](i)
 		subCase := do.MustInvoke[*subscription_case.SubscriptionCase](i)
 
-		return payment_case.New(payment, subCase), nil
+		return payment_case.New(payment, profiles, subCase), nil
 	})
 
 	do.Provide(injector, func(i *do.Injector) (*payment_controller.PaymentController, error) {

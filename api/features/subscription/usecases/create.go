@@ -117,7 +117,7 @@ func (s *SubscriptionCase) Create(ctx context.Context, input CreateInput) (strin
 	}
 
 	err = s.gateway.Create(ctx, purchase)
-	if errors.Is(err, g.ErrCheckoutKeyUsed) {
+	if errors.Is(err, errs.ErrCheckoutKeyUsed) {
 		return s.findByCheckoutKey(ctx, input)
 	}
 	if err != nil {

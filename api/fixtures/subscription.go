@@ -203,7 +203,7 @@ func (f subscriptionFixture) paymentReceived(
 		require.NoError(t, err)
 	}
 
-	return f.webhook(t, map[string]any{
+	return f.webhook(t, stripe.EventTypePaymentIntentSucceeded, map[string]any{
 		"id":       intentID,
 		"object":   "payment_intent",
 		"amount":   amountCents,
@@ -211,7 +211,43 @@ func (f subscriptionFixture) paymentReceived(
 	}, paidAt, secret)
 }
 
-func (subscriptionFixture) webhook(t *testing.T, object map[string]any, createdAt time.Time, secret string) int {
+// CardSetUp sends the webhook Stripe sends when the client finishes setting up a card, after the bank's
+// authentication. It returns the response status.
+func (f subscriptionFixture) CardSetUp(t *testing.T, subscriptionID, userID, paymentMethodID string) int {
+	t.Helper()
+
+	return f.webhook(t, stripe.EventTypeSetupIntentSucceeded, map[string]any{
+		"id":             "seti_" + subscriptionID,
+		"object":         "setup_intent",
+		"payment_method": paymentMethodID,
+		"metadata":       map[string]string{"subscription_id": subscriptionID, "user_id": userID},
+	}, time.Now(), config.StripeWebhookSecret)
+}
+
+// ChargeQueueOutput is where a subscription is in the charge queue.
+type ChargeQueueOutput struct {
+	NextChargeAt    *time.Time
+	ChargeAttempts  int
+	LastChargeError *string
+}
+
+// ChargeQueue reads where the subscription is in the charge queue. No route returns it.
+func (subscriptionFixture) ChargeQueue(t *testing.T, subscriptionID string) ChargeQueueOutput {
+	t.Helper()
+
+	queue := ChargeQueueOutput{}
+	err := testDB.Pool.QueryRow(context.Background(),
+		"SELECT next_charge_at, charge_attempts, last_charge_error FROM subscription.subscriptions WHERE id = $1",
+		subscriptionID,
+	).Scan(&queue.NextChargeAt, &queue.ChargeAttempts, &queue.LastChargeError)
+	require.NoError(t, err)
+
+	return queue
+}
+
+func (subscriptionFixture) webhook(
+	t *testing.T, eventType stripe.EventType, object map[string]any, createdAt time.Time, secret string,
+) int {
 	t.Helper()
 
 	payload, err := json.Marshal(map[string]any{
@@ -219,7 +255,7 @@ func (subscriptionFixture) webhook(t *testing.T, object map[string]any, createdA
 		"object":      "event",
 		"created":     createdAt.Unix(),
 		"api_version": stripe.APIVersion,
-		"type":        stripe.EventTypePaymentIntentSucceeded,
+		"type":        eventType,
 		"data":        map[string]any{"object": object},
 	})
 	require.NoError(t, err)
@@ -230,7 +266,7 @@ func (subscriptionFixture) webhook(t *testing.T, object map[string]any, createdA
 	})
 
 	response := HTTP.DefaultClient(t).
-		POST(Subscription.URI+"webhook/stripe").
+		POST("/payment/webhook/stripe").
 		WithHeader("Stripe-Signature", signed.Header).
 		WithHeader("Content-Type", "application/json").
 		WithBytes(payload).

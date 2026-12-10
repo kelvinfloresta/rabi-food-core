@@ -12,9 +12,6 @@ func Subscription(app *fiber.App, c *controller.SubscriptionController) {
 	// Middlewares go on each route: the prefix mixes routes with different rules.
 	route := app.Group("/subscription")
 	route.Get("/config", middlewares.RequireSelectedTenant, c.GetConfig)
-	// Called by the payment provider, which sends no tenant: the subscription in the charge's metadata identifies it.
-	// Stripe has this path registered by infra/terraform/stripe.tf: change both together.
-	route.Post("/webhook/stripe", c.OnStripeEvent)
 }
 
 // SubscriptionProtected registers subscription routes that require a valid JWT.

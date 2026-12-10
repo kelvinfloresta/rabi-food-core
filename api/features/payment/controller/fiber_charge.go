@@ -14,7 +14,7 @@ import (
 )
 
 type chargeBody struct {
-	SubscriptionID string `json:"subscriptionId" validate:"required"`
+	SubscriptionID string `json:"subscriptionId" validate:"required,uuid"`
 	PaymentToken   string `json:"paymentToken"`
 }
 
@@ -38,7 +38,7 @@ func (c *PaymentController) Charge(ctx *fiber.Ctx) error {
 
 	session := app_context.GetSession(uctx)
 
-	out, err := c.usecase.Charge(uctx, payment_usecases.ChargeInput{
+	charge, err := c.usecase.Charge(uctx, payment_usecases.ChargeInput{
 		SubscriptionID: body.SubscriptionID,
 		PaymentToken:   body.PaymentToken,
 		UserID:         session.UserID,
@@ -50,7 +50,7 @@ func (c *PaymentController) Charge(ctx *fiber.Ctx) error {
 	if errors.Is(err, errs.ErrPaymentRequiresAction) {
 		return ctx.Status(http.StatusOK).JSON(chargeResponse{
 			RequiresAction: true,
-			ClientSecret:   out.ClientSecret,
+			ClientSecret:   charge.ClientSecret,
 		})
 	}
 
@@ -58,5 +58,6 @@ func (c *PaymentController) Charge(ctx *fiber.Ctx) error {
 		return err
 	}
 
-	return ctx.SendStatus(http.StatusNoContent)
+	// Accepted: the charge is in the queue, and its webhook activates the subscription once paid.
+	return ctx.SendStatus(http.StatusAccepted)
 }

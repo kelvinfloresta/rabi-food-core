@@ -16,23 +16,6 @@ func (g *GoTrueGatewayAdapter) Patch(ctx context.Context, id string, input Patch
 		qb = qb.Set("email", *input.Email)
 	}
 
-	appMeta := map[string]any{}
-
-	if input.StripeCustomerID != nil {
-		appMeta["stripe_customer_id"] = *input.StripeCustomerID
-	}
-	if input.StripePaymentMethodID != nil {
-		appMeta["stripe_payment_method_id"] = *input.StripePaymentMethodID
-	}
-
-	if len(appMeta) > 0 {
-		data, err := json.Marshal(appMeta)
-		if err != nil {
-			return false, fmt.Errorf("%w: %w", errs.ErrAuthUserPatchFailed, err)
-		}
-		qb = qb.Set("raw_app_meta_data", sq.Expr("raw_app_meta_data || ?::jsonb", string(data)))
-	}
-
 	userMeta := map[string]any{}
 
 	if input.Name != nil {

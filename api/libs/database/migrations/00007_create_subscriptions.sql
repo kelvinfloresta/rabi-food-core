@@ -18,6 +18,9 @@ CREATE TABLE
         amount BIGINT NOT NULL,
         external_payment_id VARCHAR(100),
         paid_at TIMESTAMPTZ,
+        next_charge_at TIMESTAMPTZ,
+        charge_attempts SMALLINT NOT NULL DEFAULT 0,
+        last_charge_error VARCHAR(100),
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL
     );
@@ -47,6 +50,12 @@ COMMENT ON COLUMN SUBSCRIPTION.subscriptions.external_payment_id IS 'ID of the c
 COMMENT ON COLUMN SUBSCRIPTION.subscriptions.paid_at IS 'When the provider confirmed the payment (the time of its event, not of its arrival).';
 
 
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.next_charge_at IS 'The charge queue: when the next attempt to charge the saved card is due. Set when the customer asks to pay with a card already set up; NULL keeps the period out of the queue (never asked, paid, or retrying is pointless). The worker claims due rows with FOR UPDATE SKIP LOCKED and moves this forward as a lease, so a crashed attempt is retried. Why: docs/decisions/016-charge-queue-after-card-setup.md.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.charge_attempts IS 'Attempts the queue made since the customer last asked to pay; it sets the wait before the next one.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.last_charge_error IS 'Error code of the last failed attempt (e.g. PAYMENT_DECLINED), for support and for the customer to be told; NULL after a new request.';
+
 CREATE INDEX idx_subscriptions_tenant_id ON SUBSCRIPTION.subscriptions (tenant_id);
 
 CREATE INDEX idx_subscriptions_user_id ON SUBSCRIPTION.subscriptions (user_id);
@@ -58,6 +67,8 @@ CREATE INDEX idx_subscriptions_root_subscription_id ON SUBSCRIPTION.subscription
 CREATE UNIQUE INDEX idx_subscriptions_checkout_key ON SUBSCRIPTION.subscriptions (checkout_key);
 
 CREATE UNIQUE INDEX idx_subscriptions_external_payment_id ON SUBSCRIPTION.subscriptions (external_payment_id);
+
+CREATE INDEX idx_subscriptions_next_charge_at ON SUBSCRIPTION.subscriptions (next_charge_at) WHERE next_charge_at IS NOT NULL;
 
 CREATE TABLE
     SUBSCRIPTION.subscription_configs (

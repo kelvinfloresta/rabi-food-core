@@ -2,7 +2,7 @@ package subscription_gateway
 
 import (
 	"context"
-	"errors"
+	"database/sql"
 	"time"
 
 	"github.com/Rabi-IT/rabi-food-core/features/subscription"
@@ -11,7 +11,7 @@ import (
 )
 
 type SubscriptionGateway interface {
-	// Create writes the subscription with its payment. It returns ErrCheckoutKeyUsed, writing nothing, when the
+	// Create writes the subscription with its payment. It returns errs.ErrCheckoutKeyUsed, writing nothing, when the
 	// checkout key was already used.
 	Create(ctx context.Context, input CreateInput) error
 	GetByCheckoutKey(ctx context.Context, filter GetByCheckoutKeyFilter) (*GetByCheckoutKeyOutput, error)
@@ -23,6 +23,13 @@ type SubscriptionGateway interface {
 	// nothing. change must not call other services: it runs with the row locked.
 	Change(ctx context.Context, filter ChangeFilter, change func(state *State) error) error
 	Paginate(ctx context.Context, filter PaginateFilter, paginate database.PaginateInput) (PaginateOutput, error)
+	// ClaimCharges takes, in one statement, up to Limit pending subscriptions whose charge is due, and moves
+	// their next_charge_at forward by Lease: a worker that crashes leaves them to the next run once it ends.
+	// Rows another worker holds are skipped (FOR UPDATE SKIP LOCKED), never waited for.
+	ClaimCharges(ctx context.Context, filter ClaimChargesFilter) ([]ClaimChargesOutput, error)
+	// RecordChargeResults writes the outcome of many claimed charges in one statement, only on the subscriptions
+	// still in the filter's status.
+	RecordChargeResults(ctx context.Context, filter RecordChargeResultsFilter, results []RecordChargeResultsInput) error
 	ListSchedulable(ctx context.Context) ([]SchedulableOutput, error)
 	UpsertConfig(ctx context.Context, tenantID string, input UpsertConfigInput) error
 	GetConfig(ctx context.Context, tenantID string) (*GetConfigOutput, error)
@@ -46,10 +53,6 @@ type GetByIDFilter struct {
 	TenantID string
 	UserID   string
 }
-
-// ErrCheckoutKeyUsed is a purchase whose checkout key another subscription already holds: a retry, a double click
-// that arrived second, or someone else's key. The use case finds out which.
-var ErrCheckoutKeyUsed = errors.New("checkout key already used")
 
 type GetByCheckoutKeyFilter struct {
 	CheckoutKey string
@@ -77,6 +80,44 @@ type PatchValues struct {
 	Status            *subscription.Status
 	ExternalPaymentID *string
 	PaidAt            *time.Time
+	// The charge queue. NextChargeAt NULL (Valid false) takes the subscription out of it; LastChargeError NULL
+	// clears the error.
+	NextChargeAt    *sql.Null[time.Time]
+	ChargeAttempts  *uint8
+	LastChargeError *sql.Null[string]
+}
+
+// ClaimChargesFilter takes the subscriptions in Status whose next charge is due by Now.
+type ClaimChargesFilter struct {
+	Status subscription.Status
+	Now    time.Time
+	Lease  time.Duration
+	Limit  uint64
+}
+
+type ClaimChargesOutput struct {
+	ID                string  `db:"id"`
+	TenantID          string  `db:"tenant_id"`
+	UserID            string  `db:"user_id"`
+	Amount            uint    `db:"amount"`
+	ExternalPaymentID *string `db:"external_payment_id"`
+	// ChargeAttempts counts this attempt.
+	ChargeAttempts uint8 `db:"charge_attempts"`
+}
+
+// RecordChargeResultsFilter changes only the subscriptions still in Status: one paid in the meantime by the
+// webhook is never put back in the queue.
+type RecordChargeResultsFilter struct {
+	Status subscription.Status
+}
+
+// RecordChargeResultsInput is the outcome of one claimed charge. NextChargeAt is the column's value: nil writes
+// NULL, which takes the subscription out of the queue.
+type RecordChargeResultsInput struct {
+	SubscriptionID string
+	NextChargeAt   *time.Time
+	// Error is the code of the failure, empty (NULL) when the charge went through.
+	Error string
 }
 
 type GetByIDOutput struct {
