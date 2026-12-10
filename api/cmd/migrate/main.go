@@ -40,13 +40,13 @@ func main() {
 	args := os.Args[1:]
 	l := logger.New().Logger().With().Str("command", strings.Join(args, " ")).Logger()
 
-	res, err := run(context.Background(), args)
+	applied, err := run(context.Background(), args)
 	if err != nil {
-		l.Fatal().Err(err).Int("migrations_changed", res.changed).Int64("migration_version", res.version).
+		l.Fatal().Err(err).Int("migrations_changed", applied.changed).Int64("migration_version", applied.version).
 			Msg("Migration failed")
 	}
 
-	l.Info().Int("migrations_changed", res.changed).Int64("migration_version", res.version).Msg("Migration done")
+	l.Info().Int("migrations_changed", applied.changed).Int64("migration_version", applied.version).Msg("Migration done")
 }
 
 func run(ctx context.Context, args []string) (result, error) {
@@ -97,16 +97,7 @@ func runCommand(ctx context.Context, m *migrate.Migrator, args []string) (int, e
 }
 
 func up(ctx context.Context, m *migrate.Migrator) (int, error) {
-	applied, err := m.Up(ctx)
-	if err != nil {
-		return applied, err
-	}
-
-	if config.GrafanaReaderPassword == "" {
-		return applied, nil
-	}
-
-	return applied, m.GrantDashboardReader(ctx, config.GrafanaReaderPassword)
+	return m.Up(ctx)
 }
 
 func downTo(ctx context.Context, m *migrate.Migrator, args []string) (int, error) {

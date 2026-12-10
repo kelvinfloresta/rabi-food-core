@@ -20,9 +20,6 @@ var (
 	StripeSecretKey      = os.Getenv("STRIPE_SECRET_KEY")
 	StripePublishableKey = os.Getenv("STRIPE_PUBLISHABLE_KEY")
 	StripeWebhookSecret  = os.Getenv("STRIPE_WEBHOOK_SECRET")
-	// GrafanaReaderPassword is the password of the platform dashboards' database login, set by the migrate
-	// command. Empty skips that setup (local development has no dashboards).
-	GrafanaReaderPassword = os.Getenv("GRAFANA_READER_PASSWORD")
 	// Timeouts nest: the database gives up before the request, and the request before the load balancer (60s
 	// idle timeout), so the innermost layer fails first and the log names the real cause. Go durations ("10s").
 	RequestTimeout     = getDuration("REQUEST_TIMEOUT", 10*time.Second)

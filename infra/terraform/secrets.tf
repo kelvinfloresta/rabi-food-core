@@ -75,25 +75,3 @@ resource "aws_secretsmanager_secret_version" "stripe_webhook_secret" {
   secret_string = stripe_webhook_endpoint.subscription.secret
 }
 
-# Grafana reads the analytics views as this database user (created by `migrate up`, which receives this secret).
-resource "aws_secretsmanager_secret" "grafana_reader_password" {
-  name = "rabi-food/grafana-reader-password"
-  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
-  recovery_window_in_days = 0
-}
-
-resource "aws_secretsmanager_secret_version" "grafana_reader_password" {
-  secret_id     = aws_secretsmanager_secret.grafana_reader_password.id
-  secret_string = var.grafana_reader_password
-}
-
-resource "aws_secretsmanager_secret" "grafana_pdc_token" {
-  name = "rabi-food/grafana-pdc-token"
-  # Deleted at once: the environment is destroyed and recreated, and a pending deletion blocks the name.
-  recovery_window_in_days = 0
-}
-
-resource "aws_secretsmanager_secret_version" "grafana_pdc_token" {
-  secret_id     = aws_secretsmanager_secret.grafana_pdc_token.id
-  secret_string = grafana_cloud_private_data_source_connect_network_token.agent.token
-}

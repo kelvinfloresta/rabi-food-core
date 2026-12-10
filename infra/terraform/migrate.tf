@@ -30,7 +30,6 @@ resource "aws_ecs_task_definition" "migrate" {
 
       secrets = [
         { name = "DATABASE_PASSWORD", valueFrom = aws_secretsmanager_secret.db_password.arn },
-        { name = "GRAFANA_READER_PASSWORD", valueFrom = aws_secretsmanager_secret.grafana_reader_password.arn },
       ]
 
       # A one-off task Alloy may never see running: its lines go to CloudWatch, where deploy.yml reads them.

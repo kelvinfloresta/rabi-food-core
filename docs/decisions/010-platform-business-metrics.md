@@ -1,6 +1,6 @@
 # 010. Métricas da plataforma: números por estabelecimento, nunca por pessoa
 
-- Status: Aceita
+- Status: Suspensa em 2026-12-08: as views, o painel e o acesso do Grafana ao banco foram removidos até o produto definir quais métricas observar. Continua valendo que dados de pessoas não vão para o Grafana (logs mascarados).
 - Data: 2026-11-26
 
 ## Contexto

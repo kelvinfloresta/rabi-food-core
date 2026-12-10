@@ -162,7 +162,7 @@ resource "aws_ecs_task_definition" "api" {
       environment = [
         { name = "ALLOY_CONFIG", value = file("${path.module}/../monitoring/config.alloy") },
         { name = "ENVIRONMENT", value = "production" },
-        { name = "LOG_SERVICES", value = "api|gotrue|pdc-agent" },
+        { name = "LOG_SERVICES", value = "api|gotrue" },
         { name = "API_METRICS_TARGET", value = "localhost:${var.api_port}" },
         { name = "GRAFANA_LOKI_URL", value = "${data.grafana_cloud_stack.main.logs_url}/loki/api/v1/push" },
         { name = "GRAFANA_LOKI_USER_ID", value = tostring(data.grafana_cloud_stack.main.logs_user_id) },
@@ -188,26 +188,6 @@ resource "aws_ecs_task_definition" "api" {
           "awslogs-stream-prefix" = "ecs"
         }
       }
-    },
-    {
-      # Opens Grafana Cloud's tunnel to the private database for the platform dashboards (grafana.tf).
-      name      = "pdc-agent"
-      image     = "grafana/pdc-agent:0.0.69"
-      essential = false
-
-      entryPoint = ["/bin/sh", "-c"]
-      command    = ["exec /usr/bin/pdc -token \"$GCLOUD_PDC_SIGNING_TOKEN\" -cluster \"$GCLOUD_PDC_CLUSTER\" -gcloud-hosted-grafana-id \"$GCLOUD_HOSTED_GRAFANA_ID\""]
-
-      environment = [
-        { name = "GCLOUD_PDC_CLUSTER", value = data.grafana_cloud_stack.main.cluster_slug },
-        { name = "GCLOUD_HOSTED_GRAFANA_ID", value = tostring(data.grafana_cloud_stack.main.id) },
-      ]
-
-      secrets = [
-        { name = "GCLOUD_PDC_SIGNING_TOKEN", valueFrom = aws_secretsmanager_secret.grafana_pdc_token.arn },
-      ]
-
-      logConfiguration = local.docker_log_configuration
     }
   ])
 

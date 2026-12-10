@@ -22,11 +22,6 @@ paths:
 - The ECS instances use standard CPU credits (`credit_specification` in the launch template): out of credits they drop to the baseline instead of billing the surplus. A load test or a traffic spike shows up as throttling, never as a bill.
 - Keep the Alloy image version the same in `infra/terraform/ecs.tf`, `infra/monitoring/docker-compose.yaml` and `Taskfile.yml`.
 
-## Platform dashboards
-- Grafana Cloud reaches the private database through the `pdc-agent` container; never make RDS public or open its security group to reach it.
-- Dashboards live in `infra/terraform/dashboards/*.json` and query the `analytics` views only, with plain SQL (no Grafana macros): the analytics integration test runs each query as `analytics_reader`.
-- The `grafana_reader` login is created by `migrate up` (`libs/database/migrate`) from the `rabi-food/grafana-reader-password` secret, which the migrate task receives; no password goes in a migration. Its `CONNECTION LIMIT` and the data source's `maxOpenConns` (`grafana.tf`) move together: the pool must stay below the limit, or panels fail at random.
-
 ## Database changes in production
 - CI never connects to the database: `deploy.yml` snapshots RDS (`rabi-food-pre-<tag>`), then runs `migrate up` as a one-off ECS task (`rabi-food-migrate`, `migrate.tf`) from the release's image, in the API's subnets and security group, and fails unless it exits 0. Its log is in CloudWatch (`/ecs/rabi-food-migrate`).
 - Rolling back: `db-rollback.yml` (manual) runs `migrate down-to <version>`. When a down step cannot undo a change, restore the release's snapshot to a new instance and point the API at it.

@@ -69,12 +69,6 @@ variable "grafana_cloud_access_policy_token" {
   sensitive   = true
 }
 
-variable "grafana_reader_password" {
-  description = "Password of the grafana_reader database user, which reads only the analytics views"
-  type        = string
-  sensitive   = true
-}
-
 variable "domain_name" {
   description = "API Domain (ex: api.rabi.food)"
   type        = string

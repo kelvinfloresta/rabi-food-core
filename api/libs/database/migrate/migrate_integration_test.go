@@ -60,27 +60,6 @@ func (t *MigrateSuite) Test_RollBackAndReapply() {
 	t.Equal(latest, version)
 }
 
-// The dashboards' login reads the analytics views and nothing else (decision 010).
-func (t *MigrateSuite) Test_GrantDashboardReader() {
-	ctx := context.Background()
-	t.Require().NoError(t.m.GrantDashboardReader(ctx, "reader's 'quoted' password"))
-	// Granting again, as every release does, keeps working.
-	t.Require().NoError(t.m.GrantDashboardReader(ctx, "reader's 'quoted' password"))
-
-	reader := *config.Database
-	reader.User = "grafana_reader"
-	reader.Password = "reader's 'quoted' password"
-	db, err := sql.Open("pgx", database.DSN(&reader))
-	t.Require().NoError(err)
-	defer func() { _ = db.Close() }()
-
-	_, err = db.ExecContext(ctx, "SELECT count(*) FROM analytics.tenants")
-	t.Require().NoError(err)
-
-	_, err = db.ExecContext(ctx, "SELECT count(*) FROM catalog.products")
-	t.Require().Error(err)
-}
-
 func (t *MigrateSuite) Test_Seed() {
 	ctx := context.Background()
 	fixtures.CleanDatabase(t.T())
@@ -97,7 +76,7 @@ func (t *MigrateSuite) Test_Seed() {
 // restoring the snapshot.
 func (t *MigrateSuite) Test_PartialFailureReportsCommittedMigrations() {
 	ctx := context.Background()
-	_, err := t.db.ExecContext(ctx, "CREATE VIEW public.blocks_rollback AS SELECT id FROM subscription.subscriptions")
+	_, err := t.db.ExecContext(ctx, "CREATE VIEW public.blocks_rollback AS SELECT id FROM commerce.orders")
 	t.Require().NoError(err)
 	defer func() {
 		_, err := t.db.ExecContext(ctx, "DROP VIEW IF EXISTS public.blocks_rollback")
@@ -106,8 +85,8 @@ func (t *MigrateSuite) Test_PartialFailureReportsCommittedMigrations() {
 		t.Require().NoError(err)
 	}()
 
-	// Every migration above 00007 rolls back; 00007 cannot drop a table the view depends on.
-	const blocked = 7
+	// Every migration above 00006 rolls back; 00006 cannot drop a table the view depends on.
+	const blocked = 6
 	latest := t.m.Latest()
 	rolledBack, err := t.m.DownTo(ctx, blocked-1)
 	t.Require().Error(err)
