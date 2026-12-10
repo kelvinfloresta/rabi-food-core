@@ -8,7 +8,8 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// Paginate executes count and data queries in parallel and scans results into []T.
+// Paginate executes count and data queries in parallel and scans results into []T. When one fails, the other
+// is canceled.
 func Paginate[T any](
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -20,15 +21,17 @@ func Paginate[T any](
 	var (
 		count int64
 		rows  []T
-		eg    errgroup.Group
 	)
 
+	// The group's context is canceled on the first error, stopping the other query in the database.
+	eg, egCtx := errgroup.WithContext(ctx)
+
 	eg.Go(func() error {
-		return pool.QueryRow(ctx, countSQL, countArgs...).Scan(&count)
+		return pool.QueryRow(egCtx, countSQL, countArgs...).Scan(&count)
 	})
 
 	eg.Go(func() error {
-		r, err := pool.Query(ctx, dataSQL, dataArgs...)
+		r, err := pool.Query(egCtx, dataSQL, dataArgs...)
 		if err != nil {
 			return err
 		}
