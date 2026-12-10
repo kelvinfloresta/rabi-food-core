@@ -19,11 +19,6 @@ type SubscribeAndChargeResult =
   | { ok: true; requiresAction: true; clientSecret: string }
   | { error: string }
 
-type CreateSubscriptionResponse = {
-  readonly id: string
-  readonly paymentId: string
-}
-
 type ChargeResponse = {
   readonly requiresAction?: boolean
   readonly clientSecret?: string
@@ -113,7 +108,8 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Ot
   // intent === "subscribe-and-charge"
   const checkout = body as WizardData & { checkoutKey: string; paymentToken?: string }
 
-  const subResult = await api.post<CreateSubscriptionResponse>("/subscription/", {
+  // The API answers the new subscription's ID as plain text, and charging pays that subscription.
+  const subResult = await api.post<string>("/subscription/", {
     checkoutKey: checkout.checkoutKey,
     items: checkout.items,
     deliveryDays: checkout.deliveryDays,
@@ -124,7 +120,7 @@ export async function action({ request, context }: Route.ActionArgs): Promise<Ot
 
   const chargeResult = await api.post<ChargeResponse | null>(
     "/payment/charge",
-    { paymentId: subResult.data.paymentId, paymentToken: checkout.paymentToken ?? "" },
+    { subscriptionId: subResult.data, paymentToken: checkout.paymentToken ?? "" },
     token,
   )
   if (!chargeResult.ok) return { error: chargeResult.code }
