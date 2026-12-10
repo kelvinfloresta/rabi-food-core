@@ -31,8 +31,6 @@ var (
 	ErrSubscriptionCreateFailed = newErr("SUBSCRIPTION_CREATE_FAILED", http.StatusInternalServerError)
 	ErrSubscriptionReadFailed   = newErr("SUBSCRIPTION_READ_FAILED", http.StatusInternalServerError)
 	ErrSubscriptionListFailed   = newErr("SUBSCRIPTION_LIST_FAILED", http.StatusInternalServerError)
-	ErrSchedulableListFailed    = newErr("SCHEDULABLE_SUBSCRIPTIONS_LIST_FAILED", http.StatusInternalServerError)
-	ErrSubscriptionLockFailed   = newErr("SUBSCRIPTION_LOCK_FAILED", http.StatusInternalServerError)
 	ErrSubscriptionChangeFailed = newErr("SUBSCRIPTION_CHANGE_FAILED", http.StatusInternalServerError)
 	ErrConfigReadFailed         = newErr("SUBSCRIPTION_CONFIG_READ_FAILED", http.StatusInternalServerError)
 	ErrConfigSaveFailed         = newErr("SUBSCRIPTION_CONFIG_SAVE_FAILED", http.StatusInternalServerError)

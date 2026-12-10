@@ -111,4 +111,14 @@ func Test_WideEvent_Subscription(t *testing.T) {
 		assert.EqualValues(t, 2, fields["payment.non_fatal_error_count"])
 		assert.NotContains(t, fields, "error.type")
 	})
+
+	t.Run("a delivery run logs what it considered and created, also when it created nothing", func(t *testing.T) {
+		we := &logger.WideEvent{}
+		we.TrackDeliveryScheduling(3, 0)
+		we.FinishCronJob(nil, 0)
+
+		fields := fixtures.Logger.WideEvent(t, we)
+		assert.EqualValues(t, 3, fields["delivery_scheduling.subscriptions"])
+		assert.EqualValues(t, 0, fields["delivery_scheduling.count"])
+	})
 }

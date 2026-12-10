@@ -15,7 +15,7 @@ const (
 
 // DeliveryItem is one product carried by a delivery, copied from the subscription.
 type DeliveryItem struct {
-	ItemID      string `json:"itemId"`
+	// ProductID points to the subscription item: a subscription has each product only once.
 	ProductID   string `json:"productId"`
 	ProductName string `json:"productName"`
 	Quantity    uint   `json:"quantity"`
@@ -30,9 +30,4 @@ type Delivery struct {
 	CutoffAt      time.Time
 	Items         []DeliveryItem
 	Status        DeliveryStatus
-}
-
-// IsLocked reports whether the deadline for changes has passed.
-func (d Delivery) IsLocked(now time.Time) bool {
-	return !d.CutoffAt.After(now) || d.Status != DeliveryStatusScheduled
 }

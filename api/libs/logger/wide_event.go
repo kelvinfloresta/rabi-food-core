@@ -53,10 +53,8 @@ type WideEvent struct {
 	paymentLastNonFatalError     string
 
 	// Delivery Scheduling
-	deliverySchedulingDate     string
-	deliverySchedulingWeekday  string
-	deliverySchedulingTimezone string
-	deliverySchedulingCount    *int
+	deliverySchedulingSubscriptions *int
+	deliverySchedulingCount         *int
 
 	err       string
 	errorCode string
@@ -144,8 +142,7 @@ func (w *WideEvent) TrackSubscriptionPayment(subscriptionID, externalPaymentID, 
 
 func (w *WideEvent) MarkPaymentIdempotent() {
 	w.mu.Lock()
-	v := true
-	w.paymentIdempotencyHit = &v
+	w.paymentIdempotencyHit = new(true)
 	w.mu.Unlock()
 }
 
@@ -163,11 +160,10 @@ func (w *WideEvent) TrackPaymentConflict(originalExternalPaymentID string) {
 	w.mu.Unlock()
 }
 
-func (w *WideEvent) TrackDeliveryScheduling(date, weekday, timezone string, count int) {
+// TrackDeliveryScheduling records how many subscriptions a run considered and how many deliveries it created.
+func (w *WideEvent) TrackDeliveryScheduling(subscriptions, count int) {
 	w.mu.Lock()
-	w.deliverySchedulingDate = date
-	w.deliverySchedulingWeekday = weekday
-	w.deliverySchedulingTimezone = timezone
+	w.deliverySchedulingSubscriptions = &subscriptions
 	w.deliverySchedulingCount = &count
 	w.mu.Unlock()
 }
@@ -240,9 +236,7 @@ func (w *WideEvent) reset() {
 	w.paymentLastNonFatalErrorCode = ""
 	w.paymentLastNonFatalError = ""
 
-	w.deliverySchedulingDate = ""
-	w.deliverySchedulingWeekday = ""
-	w.deliverySchedulingTimezone = ""
+	w.deliverySchedulingSubscriptions = nil
 	w.deliverySchedulingCount = nil
 
 	w.err = ""
@@ -324,13 +318,11 @@ func (w *WideEvent) MarshalZerologObject(e *zerolog.Event) {
 		e.Str("payment.last_non_fatal_error.message", w.paymentLastNonFatalError)
 	}
 
-	if w.deliverySchedulingDate != "" {
-		e.Str("delivery_scheduling.date", w.deliverySchedulingDate)
-		e.Str("delivery_scheduling.weekday", w.deliverySchedulingWeekday)
-		e.Str("delivery_scheduling.timezone", w.deliverySchedulingTimezone)
-		if w.deliverySchedulingCount != nil {
-			e.Int("delivery_scheduling.count", *w.deliverySchedulingCount)
-		}
+	if w.deliverySchedulingSubscriptions != nil {
+		e.Int("delivery_scheduling.subscriptions", *w.deliverySchedulingSubscriptions)
+	}
+	if w.deliverySchedulingCount != nil {
+		e.Int("delivery_scheduling.count", *w.deliverySchedulingCount)
 	}
 
 	// Error fields use the OpenTelemetry names, so they map to span attributes as they are.

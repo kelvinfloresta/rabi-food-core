@@ -11,38 +11,35 @@ import (
 )
 
 func Start(ctx context.Context, injector *do.Injector) {
-	location := time.UTC
-	scheduler := newCron(location)
+	// No job depends on the hour it runs at: what is due is decided in each tenant's timezone.
+	scheduler := newCron(time.UTC)
 
 	subscriptionCase := do.MustInvoke[*usecases.SubscriptionCase](injector)
 	paymentCase := do.MustInvoke[*payment_usecases.PaymentCase](injector)
 
-	err := scheduler.register(ctx, Job{
-		Schedule: "0 0 * * *",
-		Name:     "create-deliveries",
-		Run: func(ctx context.Context) error {
-			tomorrow := time.Now().In(location).AddDate(0, 0, 1)
-
-			return subscriptionCase.CreateDeliveriesByDate(ctx, usecases.CreateDeliveriesByDateInput{
-				Date: tomorrow,
-			})
+	jobs := []Job{
+		{
+			Schedule: "0 * * * *",
+			Name:     "create-deliveries",
+			Run: func(ctx context.Context) error {
+				return subscriptionCase.CreateDeliveries(ctx, time.Now().UTC())
+			},
 		},
-	})
-
-	if err != nil {
-		logger.Get(ctx).Fatal().Err(err).Msg("Failed to create delivery scheduler")
+		{
+			// One batch a minute; a charge waits at most that long after it is queued.
+			Schedule: "* * * * *",
+			Name:     "charge-queued",
+			Run: func(ctx context.Context) error {
+				return paymentCase.ChargeQueued(ctx, time.Now().UTC())
+			},
+		},
 	}
 
-	err = scheduler.register(ctx, Job{
-		// One batch a minute; a charge waits at most that long after it is queued.
-		Schedule: "* * * * *",
-		Name:     "charge-queued",
-		Run: func(ctx context.Context) error {
-			return paymentCase.ChargeQueued(ctx, time.Now().UTC())
-		},
-	})
-	if err != nil {
-		logger.Get(ctx).Fatal().Err(err).Msg("Failed to create charge queue worker")
+	for _, job := range jobs {
+		err := scheduler.register(ctx, job)
+		if err != nil {
+			logger.Get(ctx).Fatal().Err(err).Str("job", job.Name).Msg("Failed to register cron job")
+		}
 	}
 
 	scheduler.start(ctx)

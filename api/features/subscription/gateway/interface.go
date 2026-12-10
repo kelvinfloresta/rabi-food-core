@@ -18,10 +18,6 @@ type SubscriptionGateway interface {
 	GetByID(ctx context.Context, filter GetByIDFilter) (*GetByIDOutput, error)
 	// Patch returns false, changing nothing, when no subscription matches the filter.
 	Patch(ctx context.Context, filter PatchFilter, values PatchValues) (bool, error)
-	// Change is the only way to alter a subscription's items or its deliveries. It locks the subscription, lets
-	// change edit the state, and writes the result in the same transaction; an error from change writes
-	// nothing. change must not call other services: it runs with the row locked.
-	Change(ctx context.Context, filter ChangeFilter, change func(state *State) error) error
 	Paginate(ctx context.Context, filter PaginateFilter, paginate database.PaginateInput) (PaginateOutput, error)
 	// ClaimCharges takes, in one statement, up to Limit pending subscriptions whose charge is due, and moves
 	// their next_charge_at forward by Lease: a worker that crashes leaves them to the next run once it ends.
@@ -30,7 +26,14 @@ type SubscriptionGateway interface {
 	// RecordChargeResults writes the outcome of many claimed charges in one statement, only on the subscriptions
 	// still in the filter's status.
 	RecordChargeResults(ctx context.Context, filter RecordChargeResultsFilter, results []RecordChargeResultsInput) error
-	ListSchedulable(ctx context.Context) ([]SchedulableOutput, error)
+	// List reads the subscriptions with what scheduling their deliveries needs: the tenant's timezone and the
+	// cutoff, lead time and delivery attempts in force (the tenant's config over the subscription's own).
+	List(ctx context.Context, filter ListFilter) ([]ListOutput, error)
+	ListDeliveries(ctx context.Context, filter ListDeliveriesFilter) ([]ListDeliveriesOutput, error)
+	// CreateDeliveries writes the subscription's items (with the cycles the deliveries take) and the deliveries
+	// in one transaction, only while the subscription is as the filter says: it returns false, writing nothing,
+	// when it changed since it was read (or when another run created the same delivery).
+	CreateDeliveries(ctx context.Context, filter CreateDeliveriesFilter, input CreateDeliveriesInput) (bool, error)
 	UpsertConfig(ctx context.Context, tenantID string, input UpsertConfigInput) error
 	GetConfig(ctx context.Context, tenantID string) (*GetConfigOutput, error)
 }
@@ -136,45 +139,6 @@ type GetByIDOutput struct {
 	CreatedAt         time.Time `db:"created_at"          json:"createdAt"`
 }
 
-type ChangeFilter struct {
-	ID       string
-	TenantID string
-	UserID   string
-	// Now is the instant of the change. Only the deliveries around it and after it are loaded.
-	Now time.Time
-}
-
-// State is a locked subscription. Edit Status, AutoRenew, Items and Deliveries in place; the other fields are
-// read-only.
-type State struct {
-	ID        string
-	TenantID  string
-	UserID    string
-	Status    subscription.Status
-	AutoRenew bool
-	Items     []subscription.Item
-	// Deliveries are the recent and the future ones, in order.
-	Deliveries []subscription.Delivery
-
-	Timezone            string
-	CutoffOffsetMinutes uint16
-	OrderLeadMinutes    uint16
-	CreatedAt           time.Time
-
-	maxAttempts uint8
-}
-
-// Item returns the item of the product, to be edited in place, or nil.
-func (s *State) Item(productID string) *subscription.Item {
-	for index := range s.Items {
-		if s.Items[index].ProductID == productID {
-			return &s.Items[index]
-		}
-	}
-
-	return nil
-}
-
 type PaginateFilter struct {
 	UserID   string
 	TenantID string
@@ -197,13 +161,54 @@ type PaginateOutput struct {
 	MaxPages int            `json:"maxPages"`
 }
 
-// SchedulableOutput is what the delivery job needs to know whether a subscription may have deliveries to
-// create, without opening its items.
-type SchedulableOutput struct {
-	ID                  string `db:"id"`
-	WeekdaysMask        uint8  `db:"delivery_weekdays_mask"`
-	CutoffOffsetMinutes uint16 `db:"cutoff_offset_minutes"`
-	Timezone            string `db:"timezone"`
+// ListFilter selects by status; HasDeliveryDays keeps only the subscriptions with an active item that delivers
+// on some weekday.
+type ListFilter struct {
+	Status          subscription.Status
+	HasDeliveryDays bool
+}
+
+type ListOutput struct {
+	ID           string              `db:"id"`
+	Items        []subscription.Item `db:"items"`
+	WeekdaysMask uint8               `db:"delivery_weekdays_mask"`
+	CreatedAt    time.Time           `db:"created_at"`
+	// UpdatedAt is the version read: CreateDeliveries writes only while it is the same.
+	UpdatedAt           time.Time `db:"updated_at"`
+	Timezone            string    `db:"timezone"`
+	CutoffOffsetMinutes uint16    `db:"cutoff_offset_minutes"`
+	OrderLeadMinutes    uint16    `db:"order_lead_minutes"`
+	MaxAttemptsPerOrder uint8     `db:"max_attempts_per_order"`
+}
+
+// ListDeliveriesFilter reads the deliveries of many subscriptions at once, scheduled after ScheduledAfter.
+type ListDeliveriesFilter struct {
+	SubscriptionIDs []string
+	ScheduledAfter  time.Time
+}
+
+type ListDeliveriesOutput struct {
+	SubscriptionID string                      `db:"subscription_id"`
+	ID             string                      `db:"id"`
+	ScheduledDate  time.Time                   `db:"scheduled_date"`
+	StartHour      uint8                       `db:"start_hour"`
+	EndHour        uint8                       `db:"end_hour"`
+	CutoffAt       time.Time                   `db:"cutoff_at"`
+	Items          []subscription.DeliveryItem `db:"items"`
+	Status         subscription.DeliveryStatus `db:"status"`
+}
+
+// CreateDeliveriesFilter is the subscription as it was read: its status and its version (updated_at).
+type CreateDeliveriesFilter struct {
+	ID        string
+	Status    subscription.Status
+	UpdatedAt time.Time
+}
+
+type CreateDeliveriesInput struct {
+	Items               []subscription.Item
+	Deliveries          []subscription.Delivery
+	MaxAttemptsPerOrder uint8
 }
 
 type DiscountRule struct {
