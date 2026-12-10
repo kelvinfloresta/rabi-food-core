@@ -130,6 +130,28 @@ func Test_ScheduleDeliveries(t *testing.T) {
 		assert.EqualValues(t, 4, schedule.Items[0].RemainingCycles)
 	})
 
+	t.Run("should schedule only one delivery when only one cycle is left, even when two days are due in the same run", func(t *testing.T) {
+		// Thursday at 20:00 and Friday at 0:00 in São Paulo both have their cutoff within the next 24 hours.
+		days := []subscription.DeliveryDay{on(time.Thursday, 20, 22), on(time.Friday, 0, 2)}
+		withCycles := newSchedule(days)
+		withCycles.CutoffOffsetMinutes = 60
+		both, err := scheduleDeliveries(withCycles, wednesday)
+		require.NoError(t, err)
+		require.Len(t, both, 2, "both days are due in this run")
+
+		schedule := newSchedule(days)
+		schedule.CutoffOffsetMinutes = 60
+		schedule.Items[0].RemainingCycles = 1
+
+		deliveries, err := scheduleDeliveries(schedule, wednesday)
+
+		require.NoError(t, err)
+		require.Len(t, deliveries, 1)
+		// Thursday at 20:00 in São Paulo: the earliest day takes the cycle.
+		assert.True(t, deliveries[0].ScheduledDate.Equal(time.Date(2026, 3, 5, 23, 0, 0, 0, time.UTC)))
+		assert.EqualValues(t, 0, schedule.Items[0].RemainingCycles)
+	})
+
 	t.Run("finished products are not delivered", func(t *testing.T) {
 		schedule := newSchedule([]subscription.DeliveryDay{on(time.Thursday, 10, 12)})
 		schedule.Items[0].RemainingCycles = 0

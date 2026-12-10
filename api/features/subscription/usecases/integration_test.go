@@ -884,6 +884,26 @@ func (t *TestSuite) Test_SubscriptionIntegration_Deliveries() {
 		t.Equal(3, fixtures.Subscription.DeliveredCount(t.T(), p))
 	})
 
+	t.Run("should create no deliveries and take no cycles when another run changed the subscription after this run loaded it, even when the deliveries are for other days", func() {
+		// Protects against a lost update: a run writing what it loaded would overwrite the other run's cycles.
+		p := fixtures.Subscription.NewPurchase(t.T(), &fixtures.PurchaseInput{
+			Cycles: 3, Days: fixtures.Subscription.EveryDay(10, 12),
+		})
+		// Past the lead time, one day is due. A day later, that day's cutoff has passed and only the next is due, so
+		// the two runs create different deliveries and the unique key cannot be what stops the stale run.
+		stale := time.Now().UTC().AddDate(0, 0, 2)
+		fixtures.Subscription.BeforeDeliveriesAreWritten(t.T(), func() {
+			fixtures.Subscription.CreateDeliveries(t.T(), stale.AddDate(0, 0, 1))
+		})
+
+		fixtures.Subscription.CreateDeliveries(t.T(), stale)
+
+		delivered := fixtures.Subscription.DeliveredCount(t.T(), p)
+		remaining := int(fixtures.Subscription.GetPurchase(t.T(), p).Items[0].RemainingCycles)
+		t.Equal(1, delivered, "only the other run's delivery")
+		t.Equal(3, remaining+delivered, "no cycle lost and none given away")
+	})
+
 	t.Run("should schedule deliveries in the tenant's timezone", func() {
 		p := fixtures.Subscription.NewPurchase(t.T(), &fixtures.PurchaseInput{
 			Cycles: 2, Unpaid: true, Days: []subscription.DeliveryDay{{Weekday: 3, StartHour: 1, EndHour: 4}},

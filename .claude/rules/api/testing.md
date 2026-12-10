@@ -10,6 +10,14 @@ paths:
 - **Integration** (`features/<feature>/usecases/integration_test.go`, a testify suite): every endpoint, through HTTP and a real database. They are the spec for business rules.
 - **Unit**: pure logic with many combinations (a calculation, a pricing or date rule), tested exhaustively without HTTP or a database, e.g. `features/subscription/usecases/build_subscription_pricing_test.go`. The endpoint that uses it still gets its integration test.
 
+## Test names
+- A name states one behavior: `should <expected result> when <condition>`, in the words of the business. No function, method or field names: the parent test (`Test_ScheduleDeliveries`) already says which unit is tested, and the name stays true after a refactor.
+- Clarity over length: a long name is fine. Before keeping a name, ask whether it could also describe another behavior; if it could, rewrite it until it cannot.
+  - Ambiguous: `should schedule one delivery when one cycle is left` (one, or at least one?).
+  - Clear: `should schedule only one delivery when only one cycle is left`.
+- Conditions that add up to the scenario are joined with `and`. The condition that would make the reader expect another result comes after `, even when`: it says which edge case the test protects, e.g. `should schedule only one delivery when only one cycle is left, even when two days are due in the same run`.
+- A name that needs several results (`should create … and send …`) usually covers more than one behavior: split the test.
+
 ## Integration tests
 - Copy the suite and request style from `features/order/usecases/integration_test.go`; reuse `fixtures/` before writing new helpers.
 - Helpers that build test scenarios live in `fixtures/`, as methods of the entity's fixture (`fixtures.Subscription.NewPurchase`), never in a feature's `_test.go` file: other features' tests reuse them.

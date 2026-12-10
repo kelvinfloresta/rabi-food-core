@@ -1,6 +1,7 @@
 package fixtures
 
 import (
+	g "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	"github.com/Rabi-IT/rabi-food-core/features/subscription/usecases"
 	"github.com/Rabi-IT/rabi-food-core/libs/database"
 	"github.com/Rabi-IT/rabi-food-core/libs/di"
@@ -16,11 +17,15 @@ var (
 	testHTTPServer http.HTTPServer
 	// Only to run the cron jobs, which have no route. Everything else is tested through HTTP.
 	cronSubscriptionCase *usecases.SubscriptionCase
+	// The real subscription gateway, with a hook before the deliveries job writes (subscription_gateway_hook.go).
+	testSubscriptionGateway *hookedSubscriptionGateway
 )
 
 func buildInjector() {
 	injector := di.Injector()
 	testDB = do.MustInvoke[*database.PgxAdapter](injector)
+	testSubscriptionGateway = &hookedSubscriptionGateway{SubscriptionGateway: &g.PgxSubscriptionGatewayAdapter{DB: testDB}}
+	do.OverrideValue[g.SubscriptionGateway](injector, testSubscriptionGateway)
 	cronSubscriptionCase = do.MustInvoke[*usecases.SubscriptionCase](injector)
 	testHTTPServer = do.MustInvoke[http.HTTPServer](injector)
 }
