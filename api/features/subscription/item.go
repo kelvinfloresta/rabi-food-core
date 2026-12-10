@@ -25,7 +25,7 @@ type DeliveryDay struct {
 // Item is one product of a subscription, as stored in subscriptions.items. Prices and discounts are per
 // delivery, so the value of any number of deliveries is exact in cents.
 type Item struct {
-	ID               string        `json:"id"`
+	// ProductID identifies the item: a subscription has each product only once.
 	ProductID        string        `json:"productId"`
 	ProductName      string        `json:"productName"`
 	Quantity         uint          `json:"quantity"`
@@ -41,11 +41,11 @@ type Item struct {
 
 func (i Item) validate() error {
 	invalid := func(reason string) error {
-		return fmt.Errorf("%w: item %q: %s", errs.ErrSubscriptionItemsInvalid, i.ID, reason)
+		return fmt.Errorf("%w: item %q: %s", errs.ErrSubscriptionItemsInvalid, i.ProductID, reason)
 	}
 
 	switch {
-	case i.ID == "" || i.ProductID == "" || i.ProductName == "":
+	case i.ProductID == "" || i.ProductName == "":
 		return invalid("missing identification")
 	case i.Status != ItemStatusActive:
 		return invalid("unknown status")
@@ -59,7 +59,7 @@ func (i Item) validate() error {
 
 	err := ValidateDeliveryDays(i.DeliveryDays)
 	if err != nil {
-		return fmt.Errorf("%w: item %q: %w", errs.ErrSubscriptionItemsInvalid, i.ID, err)
+		return fmt.Errorf("%w: item %q: %w", errs.ErrSubscriptionItemsInvalid, i.ProductID, err)
 	}
 
 	return nil
@@ -85,7 +85,7 @@ func ValidateDeliveryDays(days []DeliveryDay) error {
 	return nil
 }
 
-// ValidateItems checks what the database cannot: items is a JSONB column. It runs before every write.
+// ValidateItems checks what the database cannot: items is a JSONB column. Use cases run it before every write.
 func ValidateItems(items []Item) error {
 	if len(items) == 0 {
 		return fmt.Errorf("%w: no items", errs.ErrSubscriptionItemsInvalid)
@@ -93,10 +93,10 @@ func ValidateItems(items []Item) error {
 
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
-		if _, exists := seen[item.ID]; exists {
-			return fmt.Errorf("%w: duplicate item %q", errs.ErrSubscriptionItemsInvalid, item.ID)
+		if _, exists := seen[item.ProductID]; exists {
+			return fmt.Errorf("%w: duplicate product %q", errs.ErrSubscriptionItemsInvalid, item.ProductID)
 		}
-		seen[item.ID] = struct{}{}
+		seen[item.ProductID] = struct{}{}
 
 		err := item.validate()
 		if err != nil {

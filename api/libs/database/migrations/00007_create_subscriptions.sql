@@ -4,6 +4,7 @@ CREATE SCHEMA IF NOT EXISTS SUBSCRIPTION;
 CREATE TABLE
     SUBSCRIPTION.subscriptions (
         id UUID PRIMARY KEY,
+        root_subscription_id UUID NOT NULL REFERENCES SUBSCRIPTION.subscriptions (id),
         tenant_id UUID NOT NULL REFERENCES iam.tenants (id),
         user_id UUID NOT NULL REFERENCES auth.users (id),
         items JSONB NOT NULL DEFAULT '[]',
@@ -13,13 +14,19 @@ CREATE TABLE
         auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
         max_attempts_per_order SMALLINT NOT NULL DEFAULT 1,
         status VARCHAR(20) NOT NULL,
+        checkout_key UUID,
+        amount BIGINT NOT NULL,
+        external_payment_id VARCHAR(100),
+        paid_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL
     );
 
-COMMENT ON TABLE SUBSCRIPTION.subscriptions IS 'One purchase of one or more products, kept for its whole life, with its payments in their own table. Why: docs/decisions/014-subscription-data-model.md.';
+COMMENT ON TABLE SUBSCRIPTION.subscriptions IS 'One period of a subscription, with the single payment that covers it. A renewal is a new row with the same root. Why: docs/decisions/015-subscription-period-carries-its-payment.md.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items IS 'JSON array, one object per product, each with its own id (deliveries point to it, never to its position): productId and productName as sold, quantity, unitPrice, quantityDiscount, cycleDiscount, totalCycles, remainingCycles, deliveryDays ([{weekday, startHour, endHour}]), status and autoRenew, in camelCase like the API. productId has no foreign key: products are soft-deleted, and the name is copied so a past sale never depends on the catalog. Not validated by the database: the use cases validate it, with the row locked (SELECT ... FOR UPDATE) for any change.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.root_subscription_id IS 'The stable identity of the subscription across its periods: the first period points to itself, and each renewal to that first period.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.items IS 'JSON array, one object per product, identified by productId, which appears only once (deliveries point to it, never to its position): productId and productName as sold, quantity, unitPrice, quantityDiscount, cycleDiscount, totalCycles, remainingCycles, deliveryDays ([{weekday, startHour, endHour}]), status and autoRenew, in camelCase like the API. productId has no foreign key: products are soft-deleted, and the name is copied so a past sale never depends on the catalog. Not validated by the database: the use cases validate it, with the row locked (SELECT ... FOR UPDATE) for any change.';
 
 COMMENT ON COLUMN SUBSCRIPTION.subscriptions.delivery_weekdays_mask IS 'Weekdays on which at least one active item delivers (bit 0 = Sunday ... bit 6 = Saturday): a filter for the delivery cron, which then reads the items of that day. Derived from items: rewritten in the same UPDATE as any change to an item''s schedule or status, or the cron skips or schedules the wrong days.';
 
@@ -29,7 +36,15 @@ COMMENT ON COLUMN SUBSCRIPTION.subscriptions.auto_renew IS 'When true, the subsc
 
 COMMENT ON COLUMN SUBSCRIPTION.subscriptions.max_attempts_per_order IS 'Maximum number of delivery attempts per generated delivery.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscriptions.status IS 'Lifecycle of the purchase as a whole: pending_payment (no delivery until its payment is confirmed), then active.';
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.status IS 'Lifecycle of the period: pending_payment (no delivery until its payment is confirmed), then active.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.checkout_key IS 'Client-generated idempotency key of a purchase (UUIDv7, its timestamp checked by the API so the index grows at its end); NULL for renewals. A retry with the same key returns the existing subscription; the same key from another user is a conflict. To revisit: a separate table cleaned after 24 hours, since the key only matters while the client retries.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.amount IS 'Amount the period costs, in cents, charged once. The row id is the idempotency key sent to the payment provider.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.external_payment_id IS 'ID of the charge at the payment provider, set when the customer first tries to pay. Another card is tried on the same charge.';
+
+COMMENT ON COLUMN SUBSCRIPTION.subscriptions.paid_at IS 'When the provider confirmed the payment (the time of its event, not of its arrival).';
 
 
 CREATE INDEX idx_subscriptions_tenant_id ON SUBSCRIPTION.subscriptions (tenant_id);
@@ -38,43 +53,11 @@ CREATE INDEX idx_subscriptions_user_id ON SUBSCRIPTION.subscriptions (user_id);
 
 CREATE INDEX idx_subscriptions_active ON SUBSCRIPTION.subscriptions (tenant_id) WHERE status = 'active';
 
-CREATE TABLE
-    SUBSCRIPTION.payments (
-        id UUID PRIMARY KEY,
-        subscription_id UUID NOT NULL REFERENCES SUBSCRIPTION.subscriptions (id),
-        tenant_id UUID NOT NULL REFERENCES iam.tenants (id),
-        user_id UUID NOT NULL REFERENCES auth.users (id),
-        kind VARCHAR(20) NOT NULL,
-        checkout_key UUID,
-        external_payment_id VARCHAR(100),
-        amount BIGINT NOT NULL,
-        status VARCHAR(20) NOT NULL,
-        paid_at TIMESTAMPTZ,
-        created_at TIMESTAMPTZ NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL
-    );
+CREATE INDEX idx_subscriptions_root_subscription_id ON SUBSCRIPTION.subscriptions (root_subscription_id);
 
-COMMENT ON TABLE SUBSCRIPTION.payments IS 'One charge of a subscription. Its id is the idempotency key sent to the payment provider.';
+CREATE UNIQUE INDEX idx_subscriptions_checkout_key ON SUBSCRIPTION.subscriptions (checkout_key);
 
-COMMENT ON COLUMN SUBSCRIPTION.payments.tenant_id IS 'Copied from the subscription, which never changes tenant or customer, so payments are read by tenant without a join.';
-
-COMMENT ON COLUMN SUBSCRIPTION.payments.kind IS 'Why the charge exists. Set by whoever creates it: purchase.';
-
-COMMENT ON COLUMN SUBSCRIPTION.payments.checkout_key IS 'Client-generated idempotency key of a purchase (UUIDv7, its timestamp checked by the API so the index grows at its end); NULL for the other kinds. A retry with the same key returns the existing subscription; the same key from another user is a conflict. To revisit: a separate table cleaned after 24 hours, since the key only matters while the client retries.';
-
-COMMENT ON COLUMN SUBSCRIPTION.payments.external_payment_id IS 'ID of the charge at the payment provider, set when the customer first tries to pay. Another card is tried on the same charge.';
-
-COMMENT ON COLUMN SUBSCRIPTION.payments.amount IS 'Amount of the charge in cents.';
-
-COMMENT ON COLUMN SUBSCRIPTION.payments.status IS 'Financial lifecycle of the charge (domain/payment_status).';
-
-CREATE UNIQUE INDEX idx_payments_checkout_key ON SUBSCRIPTION.payments (checkout_key);
-
-CREATE UNIQUE INDEX idx_payments_external_payment_id ON SUBSCRIPTION.payments (external_payment_id);
-
-CREATE INDEX idx_payments_subscription_id ON SUBSCRIPTION.payments (subscription_id);
-
-CREATE INDEX idx_payments_tenant_id ON SUBSCRIPTION.payments (tenant_id);
+CREATE UNIQUE INDEX idx_subscriptions_external_payment_id ON SUBSCRIPTION.subscriptions (external_payment_id);
 
 CREATE TABLE
     SUBSCRIPTION.subscription_configs (
@@ -124,7 +107,7 @@ COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.end_hour IS 'End of the d
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.cutoff_at IS 'Deadline for changes to this delivery; locked after it.';
 
-COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.items IS 'JSON array of what this delivery carries, copied from the subscription items when it is created (itemId, productId, productName, quantity). A later change to the subscription never rewrites it; before the cutoff, a change updates it.';
+COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.items IS 'JSON array of what this delivery carries, copied from the subscription items when it is created (productId, productName, quantity). A later change to the subscription never rewrites it; before the cutoff, a change updates it.';
 
 COMMENT ON COLUMN SUBSCRIPTION.subscription_deliveries.delivery_attempts IS 'Number of delivery attempts already made.';
 
@@ -140,8 +123,6 @@ CREATE INDEX idx_subscription_deliveries_status ON SUBSCRIPTION.subscription_del
 DROP TABLE IF EXISTS SUBSCRIPTION.subscription_deliveries;
 
 DROP TABLE IF EXISTS SUBSCRIPTION.subscription_configs;
-
-DROP TABLE IF EXISTS SUBSCRIPTION.payments;
 
 DROP TABLE IF EXISTS SUBSCRIPTION.subscriptions;
 

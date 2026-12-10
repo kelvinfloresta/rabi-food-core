@@ -13,6 +13,17 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
+// Create godoc
+// @Summary Create subscription
+// @Description Create one subscription with every product and its single payment. Retrying with the same checkout key returns the same subscription.
+// @Tags subscriptions
+// @Accept json
+// @Produce plain
+// @Param subscription body usecases.CreateInput true "Purchase"
+// @Success 201 {string} string "ID of the subscription, which /payment/charge pays"
+// @Failure 400 {object} middlewares.ValidationErrorResponse "Validation errors, INVALID_BODY or INVALID_CHECKOUT_KEY"
+// @Failure 409 {object} errs.ApiError "CHECKOUT_KEY_CONFLICT: retry with a new checkout key"
+// @Router /subscription/ [post].
 func (c *SubscriptionController) Create(ctx *fiber.Ctx) error {
 	uctx := ctx.UserContext()
 	logger.GetWideEvent(uctx).Event = "create-subscription"
@@ -32,10 +43,10 @@ func (c *SubscriptionController) Create(ctx *fiber.Ctx) error {
 	data.TenantID = ctx.Get("X-Tenant-ID")
 	data.UserID = session.UserID
 
-	ids, err := c.usecase.Create(uctx, data)
+	id, err := c.usecase.Create(uctx, data)
 	if err != nil {
 		return err
 	}
 
-	return ctx.Status(http.StatusCreated).JSON(ids)
+	return ctx.Status(http.StatusCreated).SendString(id)
 }

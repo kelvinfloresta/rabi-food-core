@@ -35,7 +35,7 @@ func (g *PgxSubscriptionGatewayAdapter) Paginate(
 	}
 
 	dataSQL, dataArgs, err := base.
-		Columns("id", "tenant_id", "user_id", "status", "items", "auto_renew", "created_at").
+		Columns("id", "tenant_id", "user_id", "status", "items", "auto_renew", "amount", "created_at").
 		OrderBy("created_at DESC", "id DESC").
 		Limit(uint64(paginate.PageSize)).
 		Offset(uint64(paginate.Offset())).

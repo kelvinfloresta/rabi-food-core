@@ -2,38 +2,38 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
-	"github.com/Rabi-IT/rabi-food-core/domain/payment_status"
 	product_gateway "github.com/Rabi-IT/rabi-food-core/features/product/gateway"
 	"github.com/Rabi-IT/rabi-food-core/features/subscription"
 	g "github.com/Rabi-IT/rabi-food-core/features/subscription/gateway"
 	"github.com/Rabi-IT/rabi-food-core/libs/database/filter"
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
+	"github.com/Rabi-IT/rabi-food-core/libs/logger"
+
+	"github.com/google/uuid"
 )
 
-// DeliveryDayInput describes a recurring weekly delivery window provided by the caller.
-type DeliveryDayInput struct {
-	Weekday   uint8 `json:"weekday"   validate:"min=0,max=6"`
-	StartHour uint8 `json:"startHour" validate:"min=0,max=23"`
-	EndHour   uint8 `json:"endHour"   validate:"min=1,max=23"`
-}
-
-// SubscriptionItemInput is the caller-facing representation of an item.
-type SubscriptionItemInput struct {
+// CreateItemInput is one product of the purchase.
+type CreateItemInput struct {
 	ProductID string `json:"productId" validate:"required"`
-	Quantity  uint   `json:"quantity"  validate:"required,min=1"`
+	// The limits on quantity and cycles keep their product with the price far from overflowing.
+	Quantity uint `json:"quantity" validate:"required,min=1,max=65535"`
+	// DeliveryDays replaces the purchase's schedule for this product.
+	DeliveryDays []subscription.DeliveryDay `json:"deliveryDays,omitempty" validate:"dive"`
 }
 
-// CreateInput contains all data required to create a new subscription group.
+// CreateInput contains all data required to create a subscription.
 type CreateInput struct {
-	TenantID     string                  `json:"-"`
-	UserID       string                  `json:"-"`
-	CheckoutKey  string                  `json:"checkoutKey"  validate:"required,uuid"`
-	Items        []SubscriptionItemInput `json:"items"        validate:"required,min=1"`
-	DeliveryDays []g.DeliveryDay         `json:"deliveryDays" validate:"required,min=1"`
-	TotalCycles  uint                    `json:"totalCycles"  validate:"required,min=1"`
-	Notes        string                  `json:"notes"`
+	TenantID     string                     `json:"-"`
+	UserID       string                     `json:"-"`
+	CheckoutKey  string                     `json:"checkoutKey"  validate:"required,uuid"`
+	Items        []CreateItemInput          `json:"items"        validate:"required,min=1,dive"`
+	DeliveryDays []subscription.DeliveryDay `json:"deliveryDays" validate:"required,min=1,dive"`
+	TotalCycles  uint                       `json:"totalCycles"  validate:"required,min=1,max=65535"`
+	Notes        string                     `json:"notes"`
 }
 
 func (c *CreateInput) Validate() error {
@@ -43,23 +43,36 @@ func (c *CreateInput) Validate() error {
 			return errs.DuplicateProduct(item.ProductID)
 		}
 		seenProducts[item.ProductID] = struct{}{}
-	}
 
-	seenWeekdays := make(map[uint8]struct{}, len(c.DeliveryDays))
-	for _, day := range c.DeliveryDays {
-		if _, exists := seenWeekdays[day.Weekday]; exists {
-			return errs.DuplicateDeliveryWeekday(day.Weekday)
+		err := subscription.ValidateDeliveryDays(c.scheduleOf(item))
+		if err != nil {
+			return err
 		}
-		seenWeekdays[day.Weekday] = struct{}{}
 	}
 
 	return nil
 }
 
-// Create creates subscriptions atomically (one per item) and returns their IDs.
-func (s *SubscriptionCase) Create(ctx context.Context, input CreateInput) ([]string, error) {
-	if err := input.Validate(); err != nil {
-		return nil, err
+func (c *CreateInput) scheduleOf(item CreateItemInput) []subscription.DeliveryDay {
+	if len(item.DeliveryDays) > 0 {
+		return item.DeliveryDays
+	}
+
+	return c.DeliveryDays
+}
+
+// Create creates one subscription with every product and the payment that covers all its cycles, and returns
+// its ID, which is also what /payment/charge pays. It returns the existing subscription when the customer retries with the same checkout key, as long as the retry
+// still passes validation (a product taken off sale in between fails it).
+func (s *SubscriptionCase) Create(ctx context.Context, input CreateInput) (string, error) {
+	err := input.Validate()
+	if err != nil {
+		return "", err
+	}
+
+	err = validateCheckoutKey(input.CheckoutKey, time.Now())
+	if err != nil {
+		return "", err
 	}
 
 	productIds := make([]string, 0, len(input.Items))
@@ -73,65 +86,105 @@ func (s *SubscriptionCase) Create(ctx context.Context, input CreateInput) ([]str
 		TenantID: input.TenantID,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch products: %w", err)
+		return "", fmt.Errorf("failed to fetch products: %w", err)
 	}
 
 	if len(products) != len(input.Items) {
-		return s.handleMissingProducts(input.Items, products)
+		return "", missingProducts(input.Items, products)
 	}
 
 	config, err := s.gateway.GetConfig(ctx, input.TenantID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch subscription config: %w", err)
+		return "", fmt.Errorf("failed to fetch subscription config: %w", err)
 	}
 
 	if config == nil {
-		return nil, errs.ErrTenantSubscriptionNotConfigured
+		return "", errs.ErrTenantSubscriptionNotConfigured
 	}
 
-	price, err := buildSubscriptionPricing(
-		input.TotalCycles,
-		input.Items,
-		products,
-		config.DiscountRules,
-	)
+	price, err := buildSubscriptionPricing(input.TotalCycles, input.Items, products, config.DiscountRules)
 	if err != nil {
-		return nil, fmt.Errorf("failed to calculate price: %w", err)
+		return "", fmt.Errorf("failed to calculate price: %w", err)
 	}
 
-	gatewayInputs := make([]g.CreateInput, 0, len(price.Products))
-	for _, p := range price.Products {
-		gatewayInputs = append(gatewayInputs, g.CreateInput{
-			UserID:              input.UserID,
-			TenantID:            input.TenantID,
-			CheckoutKey:         input.CheckoutKey,
-			Status:              subscription.StatusActive,
-			ProductID:           p.ProductID,
-			Quantity:            uint16(p.Quantity),
-			UnitPrice:           p.UnitPrice,
-			DeliveryDays:        input.DeliveryDays,
-			Notes:               input.Notes,
-			TotalCycles:         input.TotalCycles,
-			RemainingCycles:     input.TotalCycles,
-			CycleDiscount:       p.CycleDiscount,
-			CutoffOffsetMinutes: config.CutoffOffsetMinutes,
-			AutoRenew:           true,
-			MaxAttemptsPerOrder: config.MaxAttemptsPerOrder,
-			ItemsTotal:          p.ItemsTotal,
-			ItemsDiscount:       p.ItemsDiscount,
-			PaymentAmount:       p.PaymentAmount(),
-			PaymentStatus:       payment_status.StatusPending,
-		})
+	id := uuid.Must(uuid.NewV7()).String()
+	logger.GetWideEvent(ctx).SetSubscriptionID(id)
+
+	purchase := buildPurchase(id, input, price, *config)
+	err = subscription.ValidateItems(purchase.Items)
+	if err != nil {
+		return "", err
 	}
 
-	return s.gateway.BulkCreate(ctx, gatewayInputs)
+	err = s.gateway.Create(ctx, purchase)
+	if errors.Is(err, g.ErrCheckoutKeyUsed) {
+		return s.findByCheckoutKey(ctx, input)
+	}
+	if err != nil {
+		return "", err
+	}
+
+	return id, nil
 }
 
-// handleMissingProducts returns a structured error after identifying which products are absent.
-func (s *SubscriptionCase) handleMissingProducts(
-	requestedItems []SubscriptionItemInput,
-	foundProducts []product_gateway.ListOutput,
-) ([]string, error) {
+func buildPurchase(
+	id string, input CreateInput, price buildSubscriptionPricingOutput, config g.GetConfigOutput,
+) g.CreateInput {
+	items := make([]subscription.Item, 0, len(price.Products))
+
+	// price.Products follows the order of input.Items.
+	for index, product := range price.Products {
+		item := subscription.Item{
+			ProductID:        product.ProductID,
+			ProductName:      product.ProductName,
+			Quantity:         product.Quantity,
+			UnitPrice:        product.UnitPrice,
+			QuantityDiscount: product.ItemsDiscount,
+			CycleDiscount:    product.CycleDiscount,
+			TotalCycles:      price.TotalCycles,
+			RemainingCycles:  price.TotalCycles,
+			DeliveryDays:     input.scheduleOf(input.Items[index]),
+			Status:           subscription.ItemStatusActive,
+			AutoRenew:        true,
+		}
+		items = append(items, item)
+	}
+
+	return g.CreateInput{
+		ID:                  id,
+		UserID:              input.UserID,
+		TenantID:            input.TenantID,
+		Status:              subscription.StatusPendingPayment,
+		Items:               items,
+		Notes:               input.Notes,
+		CutoffOffsetMinutes: config.CutoffOffsetMinutes,
+		MaxAttemptsPerOrder: config.MaxAttemptsPerOrder,
+		CheckoutKey:         input.CheckoutKey,
+		Amount:              price.PaymentAmount(),
+	}
+}
+
+// findByCheckoutKey returns the subscription the customer already bought with the key: a retry, or a double click
+// whose other request arrived first. Only purchases whose key is taken pay for this read.
+func (s *SubscriptionCase) findByCheckoutKey(ctx context.Context, input CreateInput) (string, error) {
+	existing, err := s.gateway.GetByCheckoutKey(ctx, g.GetByCheckoutKeyFilter{
+		CheckoutKey: input.CheckoutKey,
+	})
+	if err != nil {
+		return "", err
+	}
+
+	if existing == nil || existing.UserID != input.UserID || existing.TenantID != input.TenantID {
+		return "", errs.ErrCheckoutKeyConflict
+	}
+
+	logger.GetWideEvent(ctx).SetSubscriptionID(existing.ID)
+
+	return existing.ID, nil
+}
+
+// missingProducts identifies which of the requested products were not found.
+func missingProducts(requestedItems []CreateItemInput, foundProducts []product_gateway.ListOutput) error {
 	foundProductIDs := make(map[string]struct{}, len(foundProducts))
 	for _, product := range foundProducts {
 		foundProductIDs[product.ID] = struct{}{}
@@ -144,5 +197,5 @@ func (s *SubscriptionCase) handleMissingProducts(
 		}
 	}
 
-	return nil, errs.ProductNotFound(missingProductIDs...)
+	return errs.ProductNotFound(missingProductIDs...)
 }

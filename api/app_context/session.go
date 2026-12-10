@@ -28,6 +28,12 @@ func (s UserSession) IsTenant() bool {
 	return s.TenantRole != "" && s.TenantID != ""
 }
 
+// ActsForTenant reports whether a request on a route that serves both customers and tenant staff reads as the
+// tenant. Staff of the selected tenant do; a member who selects another tenant shops there as a customer.
+func (s UserSession) ActsForTenant(selectedTenantID string) bool {
+	return s.IsTenant() && s.TenantID == selectedTenantID
+}
+
 func GetSession(ctx context.Context) UserSession {
 	session, ok := ctx.Value(sessionCtxKey).(*UserSession)
 	if !ok {

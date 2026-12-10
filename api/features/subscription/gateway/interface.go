@@ -2,6 +2,7 @@ package subscription_gateway
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Rabi-IT/rabi-food-core/features/subscription"
@@ -10,23 +11,16 @@ import (
 )
 
 type SubscriptionGateway interface {
-	// Create writes the subscription and its first payment together. It returns false, writing nothing, when
-	// the checkout key was already used.
-	Create(ctx context.Context, input CreateInput) (bool, error)
+	// Create writes the subscription with its payment. It returns ErrCheckoutKeyUsed, writing nothing, when the
+	// checkout key was already used.
+	Create(ctx context.Context, input CreateInput) error
+	GetByCheckoutKey(ctx context.Context, filter GetByCheckoutKeyFilter) (*GetByCheckoutKeyOutput, error)
 	GetByID(ctx context.Context, filter GetByIDFilter) (*GetByIDOutput, error)
-	ListPayments(ctx context.Context, filter ListPaymentsFilter) ([]ListPaymentsOutput, error)
-	GetPaymentByID(ctx context.Context, filter GetPaymentByIDFilter) (*GetPaymentByIDOutput, error)
-	GetPaymentByCheckoutKey(
-		ctx context.Context, filter GetPaymentByCheckoutKeyFilter,
-	) (*GetPaymentByCheckoutKeyOutput, error)
-	// PatchPayment returns false, changing nothing, when no payment matches the filter.
-	PatchPayment(ctx context.Context, filter PatchPaymentFilter, values PatchPaymentValues) (bool, error)
-	// ConfirmPayment marks a pending payment paid and activates its subscription, together. It returns nil,
-	// changing nothing, when no pending payment matches the ID, the amount and the charge.
-	ConfirmPayment(ctx context.Context, input ConfirmPaymentInput) (*ConfirmPaymentOutput, error)
-	// Change is the only way to alter a subscription, its payments or its deliveries. It locks the
-	// subscription, lets change edit the state, and writes the result in the same transaction; an error from
-	// change writes nothing. change must not call other services: it runs with the row locked.
+	// Patch returns false, changing nothing, when no subscription matches the filter.
+	Patch(ctx context.Context, filter PatchFilter, values PatchValues) (bool, error)
+	// Change is the only way to alter a subscription's items or its deliveries. It locks the subscription, lets
+	// change edit the state, and writes the result in the same transaction; an error from change writes
+	// nothing. change must not call other services: it runs with the row locked.
 	Change(ctx context.Context, filter ChangeFilter, change func(state *State) error) error
 	Paginate(ctx context.Context, filter PaginateFilter, paginate database.PaginateInput) (PaginateOutput, error)
 	ListSchedulable(ctx context.Context) ([]SchedulableOutput, error)
@@ -43,10 +37,8 @@ type CreateInput struct {
 	Notes               string
 	CutoffOffsetMinutes uint16
 	MaxAttemptsPerOrder uint8
-	// The purchase's payment, written with the subscription.
-	PaymentID          string
-	PaymentCheckoutKey string
-	PaymentAmount      uint
+	CheckoutKey         string
+	Amount              uint
 }
 
 type GetByIDFilter struct {
@@ -55,55 +47,36 @@ type GetByIDFilter struct {
 	UserID   string
 }
 
-// GetPaymentByIDFilter requires the ID. TenantID and UserID are optional: the caller fills them from the session
-// to scope the payment to whoever is asking.
-type GetPaymentByIDFilter struct {
-	ID       string
-	TenantID string
-	UserID   string
-}
+// ErrCheckoutKeyUsed is a purchase whose checkout key another subscription already holds: a retry, a double click
+// that arrived second, or someone else's key. The use case finds out which.
+var ErrCheckoutKeyUsed = errors.New("checkout key already used")
 
-type GetPaymentByIDOutput struct {
-	ID                string                     `db:"id"`
-	SubscriptionID    string                     `db:"subscription_id"`
-	ExternalPaymentID *string                    `db:"external_payment_id"`
-	Amount            uint                       `db:"amount"`
-	Status            subscription.PaymentStatus `db:"status"`
-}
-
-type GetPaymentByCheckoutKeyFilter struct {
+type GetByCheckoutKeyFilter struct {
 	CheckoutKey string
 }
 
-// GetPaymentByCheckoutKeyOutput carries the owner, so a key sent by someone else is refused.
-type GetPaymentByCheckoutKeyOutput struct {
-	ID             string `db:"id"`
-	SubscriptionID string `db:"subscription_id"`
-	TenantID       string `db:"tenant_id"`
-	UserID         string `db:"user_id"`
+// GetByCheckoutKeyOutput carries the owner, so a key sent by someone else is refused.
+type GetByCheckoutKeyOutput struct {
+	ID       string `db:"id"`
+	TenantID string `db:"tenant_id"`
+	UserID   string `db:"user_id"`
 }
 
-type ConfirmPaymentInput struct {
-	PaymentID         string
-	ExternalPaymentID string
-	// Amount must be the payment's: a charge of another amount pays nothing.
-	Amount uint
-	PaidAt time.Time
-}
-
-type ConfirmPaymentOutput struct {
-	SubscriptionID string
-}
-
-type PatchPaymentFilter struct {
+// PatchFilter requires the ID. The other fields are the state the change requires.
+type PatchFilter struct {
 	ID     string
-	Status subscription.PaymentStatus
-	// HasExternalPaymentID set to False matches only payments not tried at the provider yet.
+	Status subscription.Status
+	Amount uint
+	// HasExternalPaymentID set to False matches only subscriptions not tried at the provider yet.
 	HasExternalPaymentID filter.Bool
+	// ExternalPaymentIDUnsetOr matches a subscription with no charge at the provider yet or with this one.
+	ExternalPaymentIDUnsetOr string
 }
 
-type PatchPaymentValues struct {
+type PatchValues struct {
+	Status            *subscription.Status
 	ExternalPaymentID *string
+	PaidAt            *time.Time
 }
 
 type GetByIDOutput struct {
@@ -115,23 +88,11 @@ type GetByIDOutput struct {
 	Notes               string              `db:"notes"                 json:"notes"`
 	CutoffOffsetMinutes uint16              `db:"cutoff_offset_minutes" json:"cutoffOffsetMinutes"`
 	AutoRenew           bool                `db:"auto_renew"            json:"autoRenew"`
-	CreatedAt           time.Time           `db:"created_at"            json:"createdAt"`
-}
-
-type ListPaymentsFilter struct {
-	SubscriptionID string
-	TenantID       string
-	UserID         string
-}
-
-// ListPaymentsOutput is what the customer sees of a payment: never its provider's charge.
-type ListPaymentsOutput struct {
-	ID        string                     `db:"id"         json:"id"`
-	Kind      subscription.PaymentKind   `db:"kind"       json:"kind"`
-	Amount    uint                       `db:"amount"     json:"amount"`
-	Status    subscription.PaymentStatus `db:"status"     json:"status"`
-	PaidAt    *time.Time                 `db:"paid_at"    json:"paidAt,omitempty"`
-	CreatedAt time.Time                  `db:"created_at" json:"createdAt"`
+	Amount              uint                `db:"amount"                json:"amount"`
+	PaidAt              *time.Time          `db:"paid_at"               json:"paidAt,omitempty"`
+	// ExternalPaymentID is the provider's charge: the customer never sees it.
+	ExternalPaymentID *string   `db:"external_payment_id" json:"-"`
+	CreatedAt         time.Time `db:"created_at"          json:"createdAt"`
 }
 
 type ChangeFilter struct {
@@ -142,8 +103,8 @@ type ChangeFilter struct {
 	Now time.Time
 }
 
-// State is a locked subscription. Edit Status, AutoRenew, Items, Payments and Deliveries in place; the other
-// fields are read-only.
+// State is a locked subscription. Edit Status, AutoRenew, Items and Deliveries in place; the other fields are
+// read-only.
 type State struct {
 	ID        string
 	TenantID  string
@@ -151,8 +112,6 @@ type State struct {
 	Status    subscription.Status
 	AutoRenew bool
 	Items     []subscription.Item
-	// Payments goes from the oldest to the most recent.
-	Payments []*ChangePayment
 	// Deliveries are the recent and the future ones, in order.
 	Deliveries []subscription.Delivery
 
@@ -164,31 +123,11 @@ type State struct {
 	maxAttempts uint8
 }
 
-// Item returns the item to be edited in place, or nil.
-func (s *State) Item(id string) *subscription.Item {
+// Item returns the item of the product, to be edited in place, or nil.
+func (s *State) Item(productID string) *subscription.Item {
 	for index := range s.Items {
-		if s.Items[index].ID == id {
+		if s.Items[index].ProductID == productID {
 			return &s.Items[index]
-		}
-	}
-
-	return nil
-}
-
-// ChangePayment is a payment of a locked subscription. Edit Status, PaidAt and ExternalPaymentID in place.
-type ChangePayment struct {
-	ID                string                     `db:"id"`
-	ExternalPaymentID *string                    `db:"external_payment_id"`
-	Amount            uint                       `db:"amount"`
-	Status            subscription.PaymentStatus `db:"status"`
-	PaidAt            *time.Time                 `db:"paid_at"`
-}
-
-// Payment returns the payment to be edited in place, or nil.
-func (s *State) Payment(id string) *ChangePayment {
-	for _, payment := range s.Payments {
-		if payment.ID == id {
-			return payment
 		}
 	}
 
@@ -208,6 +147,7 @@ type PaginateData struct {
 	Status    subscription.Status `db:"status"     json:"status"`
 	Items     []subscription.Item `db:"items"      json:"items"`
 	AutoRenew bool                `db:"auto_renew" json:"autoRenew"`
+	Amount    uint                `db:"amount"     json:"amount"`
 	CreatedAt time.Time           `db:"created_at" json:"createdAt"`
 }
 

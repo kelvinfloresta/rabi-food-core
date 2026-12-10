@@ -2,73 +2,45 @@ package subscription_gateway
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/Rabi-IT/rabi-food-core/features/subscription"
+	"github.com/Rabi-IT/rabi-food-core/libs/errs"
+
 	sq "github.com/Masterminds/squirrel"
-	"github.com/google/uuid"
 )
 
-func (g *PgxSubscriptionGatewayAdapter) BulkCreate(ctx context.Context, inputs []CreateInput) ([]string, error) {
-	if len(inputs) == 0 {
-		return nil, nil
-	}
-
+func (g *PgxSubscriptionGatewayAdapter) Create(ctx context.Context, input CreateInput) error {
 	now := time.Now().UTC()
 
-	qb := sq.
+	sql, args, err := sq.
 		Insert("subscription.subscriptions").
 		Columns(
-			"id", "root_subscription_id",
-			"tenant_id", "user_id", "product_id", "quantity", "unit_price",
-			"status", "delivery_days", "delivery_weekdays_mask", "notes",
-			"total_cycles", "remaining_cycles", "cycle_discount", "cutoff_offset_minutes",
-			"auto_renew", "max_attempts_per_order",
-			"items_total", "items_discount", "payment_amount", "payment_status",
-			"checkout_key",
+			"id", "root_subscription_id", "tenant_id", "user_id", "items", "delivery_weekdays_mask", "notes",
+			"cutoff_offset_minutes", "max_attempts_per_order", "status", "checkout_key", "amount",
 			"created_at", "updated_at",
 		).
-		Suffix("ON CONFLICT (user_id, checkout_key, product_id) WHERE checkout_key IS NOT NULL DO UPDATE SET checkout_key = EXCLUDED.checkout_key RETURNING id")
-
-	for _, input := range inputs {
-		id := uuid.Must(uuid.NewV7()).String()
-
-		weekdaysMask := uint8(0)
-		for _, day := range input.DeliveryDays {
-			weekdaysMask |= weekdayBit(day.Weekday)
-		}
-
-		qb = qb.Values(
-			id, input.RootID,
-			input.TenantID, input.UserID, input.ProductID, input.Quantity, input.UnitPrice,
-			input.Status, input.DeliveryDays, weekdaysMask, input.Notes,
-			input.TotalCycles, input.RemainingCycles, input.CycleDiscount, input.CutoffOffsetMinutes,
-			input.AutoRenew, input.MaxAttemptsPerOrder,
-			input.ItemsTotal, input.ItemsDiscount, input.PaymentAmount, input.PaymentStatus,
-			input.CheckoutKey,
-			now, now,
-		)
-	}
-
-	sql, args, err := qb.PlaceholderFormat(sq.Dollar).ToSql()
+		Values(
+			input.ID, input.ID, input.TenantID, input.UserID, input.Items, subscription.WeekdaysMask(input.Items),
+			input.Notes, input.CutoffOffsetMinutes, input.MaxAttemptsPerOrder, input.Status, input.CheckoutKey,
+			input.Amount, now, now,
+		).
+		PlaceholderFormat(sq.Dollar).
+		ToSql()
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("%w: build insert: %w", errs.ErrSubscriptionCreateFailed, err)
 	}
 
-	rows, err := g.DB.Pool.Query(ctx, sql, args...)
+	_, err = g.DB.Pool.Exec(ctx, sql, args...)
+	// The checkout key is the only unique column a new subscription can repeat: its ID is new, and it has no
+	// charge at the provider yet.
+	if errs.IsUniqueViolation(err) {
+		return fmt.Errorf("%w: %w", ErrCheckoutKeyUsed, err)
+	}
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	ids := make([]string, 0, len(inputs))
-	for rows.Next() {
-		var id string
-		err := rows.Scan(&id)
-		if err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
+		return fmt.Errorf("%w: %w", errs.ErrSubscriptionCreateFailed, err)
 	}
 
-	return ids, rows.Err()
+	return nil
 }

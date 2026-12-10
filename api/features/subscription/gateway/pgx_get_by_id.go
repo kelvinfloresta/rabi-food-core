@@ -14,8 +14,8 @@ import (
 func (g *PgxSubscriptionGatewayAdapter) GetByID(ctx context.Context, filter GetByIDFilter) (*GetByIDOutput, error) {
 	b := sq.
 		Select(
-			"id", "tenant_id", "user_id", "status", "items", "notes",
-			"cutoff_offset_minutes", "auto_renew", "created_at",
+			"id", "tenant_id", "user_id", "status", "items", "notes", "cutoff_offset_minutes", "auto_renew",
+			"amount", "paid_at", "external_payment_id", "created_at",
 		).
 		From("subscription.subscriptions").
 		Where(sq.Eq{"id": filter.ID}).

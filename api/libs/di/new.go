@@ -225,9 +225,8 @@ func newInjector(dbConfig *config.DatabaseConfig) *do.Injector {
 	do.Provide(injector, func(i *do.Injector) (*subscription_case.SubscriptionCase, error) {
 		gw := do.MustInvoke[subscription_gateway.SubscriptionGateway](i)
 		productCase := do.MustInvoke[*product_case.ProductCase](i)
-		payment := do.MustInvoke[payment_gateway.PaymentGateway](i)
 
-		return subscription_case.New(gw, productCase, payment), nil
+		return subscription_case.New(gw, productCase), nil
 	})
 
 	return injector

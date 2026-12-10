@@ -30,9 +30,11 @@ type TenantCreateOutput struct {
 
 type tenantFixture struct {
 	URI string
+	// DEFAULT_TIMEZONE is the timezone every new tenant gets (tenant usecases, defaultTimezone).
+	DEFAULT_TIMEZONE string
 }
 
-var Tenant = tenantFixture{"/tenant/"}
+var Tenant = tenantFixture{URI: "/tenant/", DEFAULT_TIMEZONE: "America/Sao_Paulo"}
 
 func (tenantFixture) Create(t *testing.T, input *TenantCreateInput) *TenantCreateOutput {
 	t.Helper()

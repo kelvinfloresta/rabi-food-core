@@ -1,6 +1,6 @@
 # 014. Modelo de dados da assinatura: uma assinatura por compra, itens em JSONB e pagamentos em tabela própria
 
-- Status: Aceita
+- Status: Substituída pela 015
 - Data: 2026-12-07
 
 ## Contexto

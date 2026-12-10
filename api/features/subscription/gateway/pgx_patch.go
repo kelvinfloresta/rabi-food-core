@@ -2,6 +2,7 @@ package subscription_gateway
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/Rabi-IT/rabi-food-core/libs/errs"
@@ -10,44 +11,56 @@ import (
 )
 
 func (g *PgxSubscriptionGatewayAdapter) Patch(ctx context.Context, filter PatchFilter, values PatchValues) (bool, error) {
-	if filter.ID == "" && filter.TenantID == "" && len(filter.Statuses) == 0 && filter.PaymentStatus == "" {
-		return false, errs.ErrSubscriptionPatchWithoutFilter
-	}
-
 	b := sq.
 		Update("subscription.subscriptions").
 		Set("updated_at", time.Now().UTC()).
+		Where(sq.Eq{"id": filter.ID}).
 		PlaceholderFormat(sq.Dollar)
 
-	if values.Status != "" {
-		b = b.Set("status", values.Status)
+	if values.Status != nil {
+		b = b.Set("status", *values.Status)
 	}
-	if values.PaymentStatus != nil {
-		b = b.Set("payment_status", *values.PaymentStatus)
+
+	if values.ExternalPaymentID != nil {
+		b = b.Set("external_payment_id", *values.ExternalPaymentID)
 	}
+
 	if values.PaidAt != nil {
 		b = b.Set("paid_at", *values.PaidAt)
 	}
 
-	if filter.ID != "" {
-		b = b.Where(sq.Eq{"id": filter.ID})
+	if filter.Status != "" {
+		b = b.Where(sq.Eq{"status": filter.Status})
 	}
-	if filter.TenantID != "" {
-		b = b.Where(sq.Eq{"tenant_id": filter.TenantID})
+
+	if filter.Amount != 0 {
+		b = b.Where(sq.Eq{"amount": filter.Amount})
 	}
-	if len(filter.Statuses) > 0 {
-		b = b.Where(sq.Eq{"status": filter.Statuses})
+
+	if !filter.HasExternalPaymentID.IsEmpty() {
+		if filter.HasExternalPaymentID.Value() {
+			b = b.Where(sq.NotEq{"external_payment_id": nil})
+		} else {
+			b = b.Where(sq.Eq{"external_payment_id": nil})
+		}
 	}
-	if filter.PaymentStatus != "" {
-		b = b.Where(sq.Eq{"payment_status": filter.PaymentStatus})
+
+	if filter.ExternalPaymentIDUnsetOr != "" {
+		b = b.Where(sq.Or{
+			sq.Eq{"external_payment_id": nil},
+			sq.Eq{"external_payment_id": filter.ExternalPaymentIDUnsetOr},
+		})
 	}
 
 	sql, args, err := b.ToSql()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%w: build update: %w", errs.ErrSubscriptionChangeFailed, err)
 	}
 
 	tag, err := g.DB.Pool.Exec(ctx, sql, args...)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errs.ErrSubscriptionChangeFailed, err)
+	}
 
-	return tag.RowsAffected() > 0, err
+	return tag.RowsAffected() > 0, nil
 }

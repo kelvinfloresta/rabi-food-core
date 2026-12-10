@@ -6,15 +6,32 @@ import (
 )
 
 var (
-	ErrDuplicateProduct                    = newErr("DUPLICATE_PRODUCT", http.StatusBadRequest)
-	ErrDuplicateDeliveryWeekday            = newErr("DUPLICATE_DELIVERY_WEEKDAY", http.StatusBadRequest)
-	ErrTenantSubscriptionNotConfigured     = newErr("TENANT_SUBSCRIPTION_NOT_CONFIGURED", http.StatusInternalServerError)
-	ErrSubscriptionNotFound                = newErr("SUBSCRIPTION_NOT_FOUND", http.StatusNotFound)
-	ErrSubscriptionStateVerificationFailed = newErr("SUBSCRIPTION_STATE_VERIFICATION_FAILED", http.StatusInternalServerError)
-)
+	ErrDuplicateProduct                = newErr("DUPLICATE_PRODUCT", http.StatusBadRequest)
+	ErrDuplicateDeliveryWeekday        = newErr("DUPLICATE_DELIVERY_WEEKDAY", http.StatusBadRequest)
+	ErrInvalidDeliveryDays             = newErr("INVALID_DELIVERY_DAYS", http.StatusBadRequest)
+	ErrTenantSubscriptionNotConfigured = newErr("TENANT_SUBSCRIPTION_NOT_CONFIGURED", http.StatusInternalServerError)
+	ErrSubscriptionNotFound            = newErr("SUBSCRIPTION_NOT_FOUND", http.StatusNotFound)
 
-// ErrSubscriptionPatchWithoutFilter guards against an unfiltered UPDATE that would change every subscription.
-var ErrSubscriptionPatchWithoutFilter = newErr("SUBSCRIPTION_PATCH_WITHOUT_FILTER", http.StatusInternalServerError)
+	// ErrInvalidCheckoutKey is a key that is not a UUIDv7 or whose time is too far from now.
+	ErrInvalidCheckoutKey = newErr("INVALID_CHECKOUT_KEY", http.StatusBadRequest)
+	// ErrCheckoutKeyConflict is a key another purchase already used: the client retries with a new one.
+	ErrCheckoutKeyConflict = newErr("CHECKOUT_KEY_CONFLICT", http.StatusConflict)
+
+	// Internal failures, one per operation.
+
+	ErrSubscriptionItemsInvalid = newErr("SUBSCRIPTION_ITEMS_INVALID", http.StatusInternalServerError)
+	ErrTenantTimezoneInvalid    = newErr("TENANT_TIMEZONE_INVALID", http.StatusInternalServerError)
+	ErrSubscriptionCreateFailed = newErr("SUBSCRIPTION_CREATE_FAILED", http.StatusInternalServerError)
+	ErrSubscriptionReadFailed   = newErr("SUBSCRIPTION_READ_FAILED", http.StatusInternalServerError)
+	ErrSubscriptionListFailed   = newErr("SUBSCRIPTION_LIST_FAILED", http.StatusInternalServerError)
+	ErrSchedulableListFailed    = newErr("SCHEDULABLE_SUBSCRIPTIONS_LIST_FAILED", http.StatusInternalServerError)
+	ErrSubscriptionLockFailed   = newErr("SUBSCRIPTION_LOCK_FAILED", http.StatusInternalServerError)
+	ErrSubscriptionChangeFailed = newErr("SUBSCRIPTION_CHANGE_FAILED", http.StatusInternalServerError)
+	ErrConfigReadFailed         = newErr("SUBSCRIPTION_CONFIG_READ_FAILED", http.StatusInternalServerError)
+	ErrConfigSaveFailed         = newErr("SUBSCRIPTION_CONFIG_SAVE_FAILED", http.StatusInternalServerError)
+	ErrDeliveryReadFailed       = newErr("SUBSCRIPTION_DELIVERY_READ_FAILED", http.StatusInternalServerError)
+	ErrDeliveryChangeFailed     = newErr("SUBSCRIPTION_DELIVERY_CHANGE_FAILED", http.StatusInternalServerError)
+)
 
 func DuplicateProduct(productID string) *ApiError {
 	e := *ErrDuplicateProduct
