@@ -104,11 +104,12 @@ export function systemToken() {
 }
 
 // A Stripe payment_intent.succeeded webhook, signed with the webhook secret the way Stripe signs it. The
-// amount must be the subscription's: a mismatch makes the API refund the payment through Stripe.
+// amount must be the subscription's: a mismatch is only logged as an unexpected charge.
 export function stripePaymentSucceeded(subscriptionId, amountCents) {
   const body = JSON.stringify({
     id: `evt_loadtest_${Date.now()}_${Math.random().toString(36).slice(2)}`,
     object: 'event',
+    created: Math.floor(Date.now() / 1000),
     api_version: __ENV.STRIPE_API_VERSION || '2025-08-27.basil',
     type: 'payment_intent.succeeded',
     data: {
@@ -124,6 +125,13 @@ export function stripePaymentSucceeded(subscriptionId, amountCents) {
   const signature = crypto.hmac('sha256', __ENV.STRIPE_WEBHOOK_SECRET || '', `${timestamp}.${body}`, 'hex');
 
   return { body, headers: { ...json, 'Stripe-Signature': `t=${timestamp},v1=${signature}` } };
+}
+
+// The API only accepts checkout keys of this version, created around now.
+export function uuidv7() {
+  const time = Date.now().toString(16).padStart(12, '0');
+
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${globalThis.crypto.randomUUID().slice(15)}`;
 }
 
 export function pick(list) {

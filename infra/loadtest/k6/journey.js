@@ -7,7 +7,7 @@ import http from 'k6/http';
 import { group } from 'k6';
 import {
   API_URL, ORDER_TENANT_ID, SUBSCRIPTION_TENANT_ID, SUMMARY_STATS, json, bearer, ok, pick, fixedRate,
-  signUpCustomers, signIn, catalogProductIds, systemToken, stripePaymentSucceeded,
+  signUpCustomers, signIn, catalogProductIds, systemToken, stripePaymentSucceeded, uuidv7,
 } from './lib.js';
 
 // Share of iterations per action. They add up to 1.
@@ -117,7 +117,7 @@ const actions = {
     ok(http.get(`${API_URL}/subscription/config`, { headers, tags: { name: 'subscription-config' } }), 'subscription-config');
 
     const created = http.post(`${API_URL}/subscription`, JSON.stringify({
-      checkoutKey: crypto.randomUUID(),
+      checkoutKey: uuidv7(),
       items: [{ productId: pick(data.subscriptionProducts), quantity: 1 }],
       deliveryDays: [{ weekday: 1 + Math.floor(Math.random() * 5), startHour: 9, endHour: 12 }],
       totalCycles: 4,
@@ -125,15 +125,16 @@ const actions = {
     if (!ok(created, 'create-subscription', 201)) {
       return;
     }
-    const subscriptionId = created.json('0');
+    const subscriptionId = created.body;
 
+    // The subscription carries the amount it costs.
     const subscription = http.get(`${API_URL}/subscription/${subscriptionId}`, { headers, tags: { name: 'subscription' } });
     if (!ok(subscription, 'subscription')) {
       return;
     }
 
-    const webhook = stripePaymentSucceeded(subscriptionId, subscription.json('paymentAmount'));
-    ok(http.post(`${API_URL}/subscription/webhook/payment-received`, webhook.body,
+    const webhook = stripePaymentSucceeded(subscriptionId, subscription.json().amount);
+    ok(http.post(`${API_URL}/payment/webhook/stripe`, webhook.body,
       { headers: webhook.headers, tags: { name: 'subscription-payment-webhook' } }), 'subscription-payment-webhook');
     ok(http.get(`${API_URL}/subscription`, { headers, tags: { name: 'subscriptions' } }), 'subscriptions');
   },
